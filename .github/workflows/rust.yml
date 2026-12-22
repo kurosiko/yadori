@@ -4,11 +4,18 @@ permissions:
   contents: read
 jobs:
   check:
-    runs-on: ubuntu-latest
+    name: m0-rust
+    runs-on: ${{ vars.M0_RUNNER == 'ubuntu-latest' && 'ubuntu-latest' || 'yadori-m0' }}
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
       - run: rustup show
       - run: cargo fmt --all --check
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --locked --workspace
-      - uses: EmbarkStudios/cargo-deny-action@v2
+      - if: runner.environment == 'github-hosted'
+        uses: EmbarkStudios/cargo-deny-action@v2
+      - if: runner.environment == 'self-hosted'
+        run: cargo deny check
