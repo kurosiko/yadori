@@ -1,0 +1,14 @@
+name: Plugins
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: rustup show
+      - run: cargo build --locked --release --target wasm32-wasip2 -p hello
+      - name: Check component header
+        run: |
+          printf '\0asm\015\0\001\0' | cmp -n 8 - target/wasm32-wasip2/release/hello.wasm

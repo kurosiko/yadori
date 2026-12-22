@@ -1,0 +1,21 @@
+name: Android
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;30.0.16248370'
+      - run: rustup show
+      - run: cargo install cargo-ndk --version 4.1.2 --locked
+      - run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370" ./scripts/build-android-libs.sh --debug
+      - run: ./gradlew assembleDebug lint testGithubDebugUnitTest testPlayDebugUnitTest :core-bridge:testDebugUnitTest
+        working-directory: android
+      - run: ./scripts/check-debug-apks.sh

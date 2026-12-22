@@ -224,7 +224,7 @@ sequenceDiagram
 | 暗号 | `p256` / `ecdsa`(検証)、`sha2`、`zeroize` | |
 | ログ | `tracing`、Android は logcat 出力層、アプリ内表示用のリングバッファ層 | |
 | リレー | TypeScript、Cloudflare Workers、Durable Objects (SQLite ストレージ、WebSocket Hibernation)、Hono、`jose` | Modile Relay の資産を移植する |
-| リレーのテスト | Vitest + `@cloudflare/vitest-pool-workers`、`wrangler dev` | |
+| リレーのテスト | Vitest + `@cloudflare/vitest-plugin`、`wrangler dev` | |
 | 互換性検証 | MCP Inspector、公式 TS SDK のクライアント、Claude Code | |
 | ツール管理 | mise (Rust、Node、Java)、Android SDK/NDK | Modile と同じ |
 | CI | GitHub Actions | §8 の M0 を参照 |
@@ -775,9 +775,9 @@ flowchart LR
 
 作業:
 
-- [ ] モノレポの骨組み(§6 のディレクトリ、空のクレート、`mise.toml`、`rust-toolchain.toml`、`.editorconfig`)
+- [x] モノレポの骨組み(§6 のディレクトリ、空のクレート、`mise.toml`、`rust-toolchain.toml`、`.editorconfig`)
 - [ ] CI: `rust.yml`(fmt / clippy `-D warnings` / test / cargo-deny)、`relay.yml`(tsc / vitest)、`android.yml`(assembleDebug / lint / unit test)、`plugins.yml`(wasm32-wasip2 のビルド)
-- [ ] `scripts/build-android-libs.sh`(cargo-ndk → `android/core-bridge/src/main/jniLibs`、UniFFI のバインディング生成)
+- [x] `scripts/build-android-libs.sh`(cargo-ndk → `android/core-bridge/src/main/jniLibs`、UniFFI のバインディング生成)
 - [ ] **S1 `spike/wasmtime-android`**: 最小の Android アプリから Rust を呼び、`hello` コンポーネントを Cranelift と Pulley の両方で実行する。計測項目: コンパイル時間、実行時間、APK サイズの増分、Android 14/15/16 実機での動作
 - [ ] **S2 `spike/relay-wake-latency`**: DO の WebSocket Hibernation と FCM の高優先度メッセージで、スリープ中の端末(`dumpsys deviceidle force-idle`)を起こし、WebSocket 接続までの遅延を 50 回測る。6 時間の FGS 上限を短縮した状態で `onTimeout` の挙動も確認する
 - [ ] **S3 `spike/client-compat`**: 固定ツール 1 個を返す最小の MCP サーバーを workers.dev に置き、端末ごとの URL・OAuth (CIMD/DCR)・`isError`・SSE・タイムアウト(30/60/90 秒の遅延応答)を ChatGPT / Claude / Claude Code / Inspector で確認する

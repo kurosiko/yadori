@@ -4,7 +4,7 @@
 
 Android にアプリを 1 つ入れるだけで、ChatGPT や Claude などの AI から HTTPS + OAuth で接続できる、自分専用の MCP 環境が手に入る。機能は WASM プラグインで追加でき、プラグインごと・ツールごと・接続ごとに権限を制御できる。認証情報とデータは端末から出さない。
 
-**状態: 計画段階(M0 着手前)**。名称は仮。
+**状態: M0 基盤と技術検証を実施中**。名称は仮。
 
 ## ドキュメント
 
@@ -34,3 +34,30 @@ AI クライアント ─HTTPS/MCP/OAuth─ Relay (Cloudflare Workers + DO) ─W
 | M4 | 権限 UI | `feat/m4-permissions-ui` |
 | M5 | Modile 移植 | `feat/m5-modile-plugin` |
 | M6 | 堅牢化とベータ | `feat/m6-hardening` |
+
+## M0 の動作確認
+
+`mise install` で Rust、Node、Java を用意する。作業ディレクトリはリポジトリのルートとする。
+
+```bash
+cargo fmt --all --check
+cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+cargo test --locked --workspace
+cargo install cargo-deny --locked
+cargo deny check
+cargo build --locked --release --target wasm32-wasip2 -p hello
+(cd relay && npm ci && npm run typecheck && npm test)
+```
+
+Android は SDK のルートを `ANDROID_HOME` に設定し、Command-line Tools の `sdkmanager` を PATH に追加する。
+
+```bash
+sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;30.0.16248370'
+cargo install cargo-ndk --version 4.1.2 --locked
+export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370"
+./scripts/build-android-libs.sh --debug
+(cd android && ./gradlew assembleDebug lint testGithubDebugUnitTest testPlayDebugUnitTest :core-bridge:testDebugUnitTest)
+./scripts/check-debug-apks.sh
+```
+
+Rust 側を変更したら Gradle の前にライブラリ生成を再実行する。起動時に Kotlin から UniFFI の初期化が通ると「Yadori · UniFFI OK」と表示する。リレーは未定義の経路に 404 を返す段階で、MCP 接続とプラグイン実行は未実装。
