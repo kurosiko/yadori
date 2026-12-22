@@ -24,7 +24,7 @@ jobs:
       - if: runner.environment == 'github-hosted'
         run: cargo install cargo-ndk --version 4.1.2 --locked
       - run: cargo ndk --version
-      - run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370" ./scripts/build-android-libs.sh --debug
+      - run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370" ./scripts/test-android-libs.sh
       - run: ./gradlew assembleDebug lint testGithubDebugUnitTest testPlayDebugUnitTest :core-bridge:testDebugUnitTest
         working-directory: android
       - run: ./scripts/check-debug-apks.sh
