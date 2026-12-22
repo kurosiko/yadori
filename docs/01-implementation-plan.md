@@ -1,5 +1,7 @@
 # Yadori 実装計画書
 
+正式名称は **Yadori**。2026-12-23 に構想レビューの Q5 を確定した。
+
 - バージョン: 0.1 (2026-12-23)
 - 前提資料: [00-concept-review.md](00-concept-review.md)(構想レビューと決定事項 D1〜D9)
 - テストとデバッグ: [02-testing-and-debugging.md](02-testing-and-debugging.md)

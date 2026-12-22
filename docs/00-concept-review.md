@@ -2,7 +2,7 @@
 
 - 対象: 「Mobile MCP 構想」(リレー + スマホ上の MCP Runtime + WASM プラグイン)
 - 作成日: 2026-12-23
-- 仮コードネーム: **Yadori（宿り）** — プラグインがスマホに「宿る」。`Mobile MCP` は同名プロジェクトがあり、`Kakehashi` は同名企業が MCP 関連 OSS を出しているので避けた。正式名称を決める前に、商標・Play パッケージ名・ドメインを確認すること
+- 正式名称: **Yadori（宿り）** — プラグインがスマホに「宿る」。`Mobile MCP` は同名プロジェクトがあり、`Kakehashi` は同名企業が MCP 関連 OSS を出しているので避けた。
 - このレビューを踏まえた実装計画は [01-implementation-plan.md](01-implementation-plan.md)
 
 ---
@@ -178,10 +178,10 @@ Modile の Relay にもカタログ (`catalog.mjs`) の仕組みがあるので�
 | D8 | リレーは TypeScript + Cloudflare Workers + Durable Objects (SQLite) で、OSS としてセルフホスト可能にする | Modile の資産を活かせる。信頼性の担保 |
 | D9 | ツール名は `plugin__tool`、64 文字以内 | クライアント間の互換性 |
 
-## 6. 未決事項(M0 の検証で決める)
+## 6. M0 の確認事項
 
 - Q1: 常駐モードで使う FGS の種類 (`dataSync` / `specialUse` / `connectedDevice`) と配布チャネルごとの扱い
 - Q2: FCM ウェイクから最初の応答までの遅延が、各クライアントのタイムアウト内に収まるか(目標: p95 で 8 秒以内)
 - Q3: Wasmtime + Cranelift が実機(Android 14〜16、arm64)で動くか。APK サイズの増加量
 - Q4: ChatGPT のカスタム MCP が、端末ごとに異なる URL で問題なく動くか
-- Q5: 正式名称
+- Q5: 2026-12-23 にプロジェクト所有者が正式名称を **Yadori** に決定。公開前の注意点は [M0 検証記録](verification/m0.md) を参照。
