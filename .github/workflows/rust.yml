@@ -16,6 +16,5 @@ jobs:
       - run: cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
       - run: cargo test --locked --workspace
       - if: runner.environment == 'github-hosted'
-        uses: EmbarkStudios/cargo-deny-action@v2
-      - if: runner.environment == 'self-hosted'
-        run: cargo deny check
+        run: cargo install cargo-deny --version 0.22.3 --locked
+      - run: cargo deny check
