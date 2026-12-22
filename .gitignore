@@ -1,0 +1,38 @@
+# Rust
+/target/
+**/*.rs.bk
+
+# WASM / plugin build outputs
+*.cwasm
+*.yadori
+!plugins/testing/fixtures/**/*.yadori
+
+# Node / Cloudflare
+node_modules/
+.wrangler/
+.dev.vars
+relay/dist/
+
+# Android
+android/.gradle/
+android/build/
+android/**/build/
+android/local.properties
+android/core-bridge/src/main/jniLibs/
+android/app/google-services.json
+*.jks
+*.keystore
+captures/
+.cxx/
+
+# Local dev data
+.dev/
+.yadori/
+*.key
+frames*.jsonl
+
+# Editors / OS
+.idea/
+.vscode/
+*.iml
+.DS_Store
