@@ -778,7 +778,7 @@ flowchart LR
 作業:
 
 - [x] モノレポの骨組み(§6 のディレクトリ、空のクレート、`mise.toml`、`rust-toolchain.toml`、`.editorconfig`)
-- [ ] CI: `rust.yml`(fmt / clippy `-D warnings` / test / cargo-deny)、`relay.yml`(tsc / vitest)、`android.yml`(assembleDebug / lint / unit test)、`plugins.yml`(wasm32-wasip2 のビルド)
+- [x] CI: `rust.yml`(fmt / clippy `-D warnings` / test / cargo-deny)、`relay.yml`(tsc / vitest)、`android.yml`(assembleDebug / lint / unit test)、`plugins.yml`(wasm32-wasip2 のビルド)
 - [x] `scripts/build-android-libs.sh`(cargo-ndk → `android/core-bridge/src/main/jniLibs`、UniFFI のバインディング生成)
 - [ ] **S1 `spike/wasmtime-android`**: 最小の Android アプリから Rust を呼び、`hello` コンポーネントを Cranelift と Pulley の両方で実行する。計測項目: コンパイル時間、実行時間、APK サイズの増分、Android 14/15/16 実機での動作
 - [ ] **S2 `spike/relay-wake-latency`**: DO の WebSocket Hibernation と FCM の高優先度メッセージで、スリープ中の端末(`dumpsys deviceidle force-idle`)を起こし、WebSocket 接続までの遅延を 50 回測る。6 時間の FGS 上限を短縮した状態で `onTimeout` の挙動も確認する
