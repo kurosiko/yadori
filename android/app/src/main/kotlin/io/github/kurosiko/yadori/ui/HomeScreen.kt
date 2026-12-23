@@ -23,6 +23,8 @@ import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.kurosiko.yadori.BuildConfig
 import io.github.kurosiko.yadori.R
@@ -141,14 +143,16 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        val permanentModeLabel = stringResource(R.string.permanent_mode_label)
                         Text(
-                            text = stringResource(R.string.permanent_mode_label),
+                            text = permanentModeLabel,
                             modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.bodyMedium,
                         )
                         Switch(
                             checked = permanentMode,
                             onCheckedChange = onSetPermanentMode,
+                            modifier = Modifier.semantics { contentDescription = permanentModeLabel },
                         )
                     }
                     androidx.compose.foundation.layout.Row(
@@ -156,8 +160,9 @@ fun HomeScreen(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
+                        val chargingOnlyLabel = stringResource(R.string.permanent_charging_only_label)
                         Text(
-                            text = stringResource(R.string.permanent_charging_only_label),
+                            text = chargingOnlyLabel,
                             modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.bodySmall,
                         )
@@ -165,6 +170,7 @@ fun HomeScreen(
                             checked = permanentChargingOnly,
                             enabled = permanentMode,
                             onCheckedChange = onSetPermanentChargingOnly,
+                            modifier = Modifier.semantics { contentDescription = chargingOnlyLabel },
                         )
                     }
                     Text(

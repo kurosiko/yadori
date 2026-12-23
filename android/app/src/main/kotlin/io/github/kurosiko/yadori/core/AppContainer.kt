@@ -11,6 +11,7 @@ import io.github.kurosiko.yadori.data.UniFfiYadoriCoreClient
 import io.github.kurosiko.yadori.data.YadoriCoreClient
 import io.github.kurosiko.yadori.security.AndroidKeystoreManager
 import io.github.kurosiko.yadori.service.NotificationHelper
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -25,6 +26,7 @@ import java.io.File
 
 class AppContainer(private val context: Context) {
     internal val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val initReady = CompletableDeferred<Unit>()
     val debugLogBuffer = DebugLogBuffer()
     val preferences = AppPreferences(context)
     val notifications = NotificationHelper(context)
@@ -76,16 +78,24 @@ class AppContainer(private val context: Context) {
         UniFfiYadoriCoreClient(handle)
     }
 
+    suspend fun awaitInitialized() {
+        initReady.await()
+    }
+
     fun initializeAsync() {
         appScope.launch {
-            runCatching {
-                coreClient.start()
-                installBundledHelloIfNeeded()
-                registerNetworkCallback()
-                refreshFcmTokenIfAvailable()
-            }.onFailure { err ->
-                debugLogBuffer.append("init", "E", "failed to initialize YadoriCore: ${err.javaClass.simpleName}")
-                Log.e(TAG, "failed to initialize YadoriCore: ${err.javaClass.simpleName}: ${err.message}")
+            try {
+                runCatching {
+                    coreClient.start()
+                    installBundledHelloIfNeeded()
+                    registerNetworkCallback()
+                    refreshFcmTokenIfAvailable()
+                }.onFailure { err ->
+                    debugLogBuffer.append("init", "E", "failed to initialize YadoriCore: ${err.javaClass.simpleName}")
+                    Log.e(TAG, "failed to initialize YadoriCore: ${err.javaClass.simpleName}: ${err.message}")
+                }
+            } finally {
+                initReady.complete(Unit)
             }
         }
     }

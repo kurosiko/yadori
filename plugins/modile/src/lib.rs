@@ -41,12 +41,7 @@ impl ToolHandler for ModilePlugin {
                 password: yadori_plugin_sdk::secrets::get("moodle_password"),
             };
             let http = WasiMoodleHttp;
-            let token = moodle::resolve_token(&config, &creds, &http).map_err(|e| match e {
-                moodle::MoodleError::NotConfigured(m) => ToolError::NotConfigured(m.to_string()),
-                moodle::MoodleError::InvalidConfig(m) => ToolError::InvalidInput(m.to_string()),
-                other => ToolError::Upstream(other.to_string()),
-            })?;
-            tools::dispatch_tool(&name, &arguments, &config, &token, &http)
+            tools::dispatch_tool_with_recovery(&name, &arguments, &config, &creds, &http)
         }
         #[cfg(not(target_arch = "wasm32"))]
         {
@@ -71,7 +66,7 @@ mod tests {
         ModileConfig, MoodleCredentials, MoodleError, MoodleHttp, call_function, encode_form,
         resolve_token,
     };
-    use super::tools::{dispatch_tool, list_tools};
+    use super::tools::{dispatch_tool, dispatch_tool_with_recovery, list_tools};
 
     type FormPairs = Vec<(String, String)>;
     type MockResponder = Box<dyn Fn(&str, &[(String, String)]) -> Result<(u16, Vec<u8>), String>>;
@@ -221,7 +216,9 @@ mod tests {
             &moodle_err,
         )
         .unwrap_err();
-        assert!(matches!(err, MoodleError::Moodle { ref code } if code == "invalidtoken"));
+        assert!(
+            matches!(err, MoodleError::Moodle { ref code, ref exception } if code == "invalidtoken" && exception.as_deref() == Some("webservice_access_exception"))
+        );
         assert!(!err.to_string().contains(secret));
     }
 
@@ -328,5 +325,178 @@ mod tests {
             assert!(!res.is_error);
         }
         assert_eq!(http.calls.borrow().len(), 23);
+    }
+
+    #[test]
+    fn expired_static_token_falls_back_to_login_token_and_retries_once() {
+        let stale = "STALE_SENTINEL_TOK";
+        let fresh = "FRESH_SENTINEL_TOK";
+        let pass = "SECRET_PW_SENTINEL";
+        let http = MockHttp::new(move |url, form| {
+            if url.ends_with("/login/token.php") {
+                return Ok((200, json!({ "token": fresh }).to_string().into_bytes()));
+            }
+            let tok = form
+                .iter()
+                .find(|(k, _)| k == "wstoken")
+                .map(|(_, v)| v.as_str());
+            if tok == Some(stale) {
+                Ok((
+                    200,
+                    json!({
+                        "exception": "webservice_access_exception",
+                        "errorcode": "invalidtoken",
+                        "message": "Invalid token STALE_SENTINEL_TOK"
+                    })
+                    .to_string()
+                    .into_bytes(),
+                ))
+            } else {
+                assert_eq!(tok, Some(fresh));
+                Ok((200, json!({ "userid": 42 }).to_string().into_bytes()))
+            }
+        });
+        let creds = MoodleCredentials {
+            token: Some(stale.into()),
+            username: Some("student".into()),
+            password: Some(pass.into()),
+        };
+        let res = dispatch_tool_with_recovery("get_site_info", "{}", &cfg(), &creds, &http)
+            .expect("should recover via login/token.php");
+        assert!(!res.is_error);
+        let calls = http.calls.borrow();
+        assert_eq!(calls.len(), 3);
+        assert!(calls[0].0.ends_with("/webservice/rest/server.php"));
+        assert!(calls[1].0.ends_with("/login/token.php"));
+        assert!(calls[2].0.ends_with("/webservice/rest/server.php"));
+    }
+
+    #[test]
+    fn write_tool_retries_only_on_pre_dispatch_token_rejection() {
+        let stale = "STALE_WRITE_TOK";
+        let fresh = "FRESH_WRITE_TOK";
+        let pass = "SECRET_WRITE_PW";
+        let pre_dispatch_http = MockHttp::new(move |url, form| {
+            if url.ends_with("/login/token.php") {
+                return Ok((200, json!({ "token": fresh }).to_string().into_bytes()));
+            }
+            let tok = form
+                .iter()
+                .find(|(k, _)| k == "wstoken")
+                .map(|(_, v)| v.as_str());
+            if tok == Some(stale) {
+                Ok((
+                    200,
+                    json!({
+                        "exception": "webservice_access_exception",
+                        "errorcode": "expiredtoken",
+                        "message": "Expired"
+                    })
+                    .to_string()
+                    .into_bytes(),
+                ))
+            } else {
+                assert_eq!(tok, Some(fresh));
+                Ok((200, json!({ "warnings": [] }).to_string().into_bytes()))
+            }
+        });
+        let creds = MoodleCredentials {
+            token: Some(stale.into()),
+            username: Some("student".into()),
+            password: Some(pass.into()),
+        };
+        let ok = dispatch_tool_with_recovery(
+            "submit_assignment",
+            r#"{"assignment_id":201}"#,
+            &cfg(),
+            &creds,
+            &pre_dispatch_http,
+        )
+        .expect("pre-dispatch expiredtoken should recover for write tool");
+        assert!(!ok.is_error);
+        assert_eq!(pre_dispatch_http.calls.borrow().len(), 3);
+
+        // Activity-level exception must NEVER retry a write tool even with invalidtoken code.
+        let activity_http = MockHttp::new(|_, _| {
+            Ok((
+                200,
+                json!({
+                    "exception": "moodle_exception",
+                    "errorcode": "invalidtoken",
+                    "message": "activity error STALE_WRITE_TOK SECRET_WRITE_PW"
+                })
+                .to_string()
+                .into_bytes(),
+            ))
+        });
+        let err = dispatch_tool_with_recovery(
+            "submit_assignment",
+            r#"{"assignment_id":201}"#,
+            &cfg(),
+            &creds,
+            &activity_http,
+        )
+        .unwrap_err();
+        let err_str = format!("{err:?}");
+        assert!(!err_str.contains(stale));
+        assert!(!err_str.contains(pass));
+        assert_eq!(activity_http.calls.borrow().len(), 1);
+    }
+
+    #[test]
+    fn no_retry_without_password_credentials_or_when_same_token_returned() {
+        let stale = "STALE_ONLY_TOK";
+        let pass = "SECRET_PW_SAME";
+        let no_pw_http = MockHttp::new(|_, _| {
+            Ok((
+                200,
+                json!({
+                    "exception": "webservice_access_exception",
+                    "errorcode": "invalidtoken",
+                    "message": "Invalid STALE_ONLY_TOK"
+                })
+                .to_string()
+                .into_bytes(),
+            ))
+        });
+        let no_pw_creds = MoodleCredentials {
+            token: Some(stale.into()),
+            username: None,
+            password: None,
+        };
+        let err =
+            dispatch_tool_with_recovery("get_site_info", "{}", &cfg(), &no_pw_creds, &no_pw_http)
+                .unwrap_err();
+        assert!(!format!("{err:?}").contains(stale));
+        assert_eq!(no_pw_http.calls.borrow().len(), 1);
+
+        let same_tok_http = MockHttp::new(move |url, _| {
+            if url.ends_with("/login/token.php") {
+                Ok((200, json!({ "token": stale }).to_string().into_bytes()))
+            } else {
+                Ok((
+                    200,
+                    json!({
+                        "exception": "webservice_access_exception",
+                        "errorcode": "invalidtoken",
+                        "message": "Invalid STALE_ONLY_TOK SECRET_PW_SAME"
+                    })
+                    .to_string()
+                    .into_bytes(),
+                ))
+            }
+        });
+        let pw_creds = MoodleCredentials {
+            token: Some(stale.into()),
+            username: Some("student".into()),
+            password: Some(pass.into()),
+        };
+        let err =
+            dispatch_tool_with_recovery("get_site_info", "{}", &cfg(), &pw_creds, &same_tok_http)
+                .unwrap_err();
+        let err_str = format!("{err:?}");
+        assert!(!err_str.contains(stale));
+        assert!(!err_str.contains(pass));
+        assert_eq!(same_tok_http.calls.borrow().len(), 2);
     }
 }

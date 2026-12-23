@@ -1,9 +1,11 @@
 use serde::Deserialize;
 use serde_json::{Value, json};
+use yadori_plugin_sdk::auth::{AuthFailureKind, TokenCredentials, call_with_token_recovery};
 use yadori_plugin_sdk::{CallResult, ToolAnnotations, ToolDef, ToolError, text_result};
 
 use crate::moodle::{
-    ModileConfig, MoodleError, MoodleHttp, call_function, push_indexed, push_name_values,
+    ModileConfig, MoodleCredentials, MoodleError, MoodleHttp, call_function, fetch_login_token,
+    push_indexed, push_name_values,
 };
 
 #[derive(Debug, Deserialize)]
@@ -466,6 +468,39 @@ fn filter_course_materials(sections: &Value) -> Value {
     json!({ "materials": materials })
 }
 
+enum DispatchError {
+    Tool(ToolError),
+    Moodle(MoodleError),
+}
+
+impl From<ToolError> for DispatchError {
+    fn from(err: ToolError) -> Self {
+        Self::Tool(err)
+    }
+}
+
+impl From<MoodleError> for DispatchError {
+    fn from(err: MoodleError) -> Self {
+        Self::Moodle(err)
+    }
+}
+
+impl DispatchError {
+    fn into_tool_error(self) -> ToolError {
+        match self {
+            Self::Tool(err) => err,
+            Self::Moodle(err) => map_moodle_error(err),
+        }
+    }
+}
+
+fn is_read_only_tool(name: &str) -> bool {
+    list_tools()
+        .into_iter()
+        .find(|t| t.name == name)
+        .is_some_and(|t| t.annotations.read_only)
+}
+
 pub fn dispatch_tool(
     name: &str,
     arguments: &str,
@@ -473,10 +508,44 @@ pub fn dispatch_tool(
     token: &str,
     http: &dyn MoodleHttp,
 ) -> Result<CallResult, ToolError> {
+    dispatch_tool_raw(name, arguments, config, token, http).map_err(DispatchError::into_tool_error)
+}
+
+/// Dispatches a tool using `moodle_token` when configured, falling back to
+/// `login/token.php` once when Moodle rejects the static token and password
+/// credentials are available. Write tools retry only on pre-dispatch auth
+/// rejection (`webservice_access_exception`).
+pub fn dispatch_tool_with_recovery(
+    name: &str,
+    arguments: &str,
+    config: &ModileConfig,
+    creds: &MoodleCredentials,
+    http: &dyn MoodleHttp,
+) -> Result<CallResult, ToolError> {
+    let token_creds = TokenCredentials::new(creds.token.clone(), creds.has_password_credentials());
+    call_with_token_recovery(
+        &token_creds,
+        is_read_only_tool(name),
+        |tok| dispatch_tool_raw(name, arguments, config, tok, http),
+        |err| match err {
+            DispatchError::Moodle(e) => e.auth_failure_kind(),
+            DispatchError::Tool(_) => AuthFailureKind::NotAuth,
+        },
+        || fetch_login_token(config, creds, http).map_err(DispatchError::Moodle),
+    )
+    .map_err(DispatchError::into_tool_error)
+}
+
+fn dispatch_tool_raw(
+    name: &str,
+    arguments: &str,
+    config: &ModileConfig,
+    token: &str,
+    http: &dyn MoodleHttp,
+) -> Result<CallResult, DispatchError> {
     let value = match name {
         "get_site_info" => {
-            call_function(config, token, "core_webservice_get_site_info", vec![], http)
-                .map_err(map_moodle_error)?
+            call_function(config, token, "core_webservice_get_site_info", vec![], http)?
         }
         "list_courses" => {
             #[derive(Deserialize)]
@@ -490,8 +559,7 @@ pub fn dispatch_tool(
                 "core_enrol_get_users_courses",
                 vec![("userid".into(), args.user_id.to_string())],
                 http,
-            )
-            .map_err(map_moodle_error)?
+            )?
         }
         "get_timeline_courses" => {
             #[derive(Deserialize)]
@@ -514,8 +582,7 @@ pub fn dispatch_tool(
                     ("offset".into(), args.offset.to_string()),
                 ],
                 http,
-            )
-            .map_err(map_moodle_error)?
+            )?
         }
         "get_course_contents" => {
             #[derive(Deserialize)]
@@ -529,8 +596,7 @@ pub fn dispatch_tool(
                 "core_course_get_contents",
                 vec![("courseid".into(), args.course_id.to_string())],
                 http,
-            )
-            .map_err(map_moodle_error)?
+            )?
         }
         "list_course_materials" => {
             #[derive(Deserialize)]
@@ -544,8 +610,7 @@ pub fn dispatch_tool(
                 "core_course_get_contents",
                 vec![("courseid".into(), args.course_id.to_string())],
                 http,
-            )
-            .map_err(map_moodle_error)?;
+            )?;
             filter_course_materials(&contents)
         }
         "list_assignments" => {
@@ -556,8 +621,7 @@ pub fn dispatch_tool(
             let args: Args = parse_args(arguments)?;
             let mut params = Vec::new();
             push_indexed(&mut params, "courseids", args.course_ids.into_iter());
-            call_function(config, token, "mod_assign_get_assignments", params, http)
-                .map_err(map_moodle_error)?
+            call_function(config, token, "mod_assign_get_assignments", params, http)?
         }
         "get_assignment_status" => {
             #[derive(Deserialize)]
@@ -571,8 +635,7 @@ pub fn dispatch_tool(
                 "mod_assign_get_submission_status",
                 vec![("assignid".into(), args.assignment_id.to_string())],
                 http,
-            )
-            .map_err(map_moodle_error)?
+            )?
         }
         "get_grades" => {
             #[derive(Deserialize)]
@@ -584,8 +647,7 @@ pub fn dispatch_tool(
             let args: Args = parse_args(arguments)?;
             let mut params = vec![("courseid".into(), args.course_id.to_string())];
             push_indexed(&mut params, "userids", args.user_ids.into_iter());
-            call_function(config, token, "core_grades_get_grades", params, http)
-                .map_err(map_moodle_error)?
+            call_function(config, token, "core_grades_get_grades", params, http)?
         }
         "list_quizzes" => {
             #[derive(Deserialize)]
@@ -601,8 +663,7 @@ pub fn dispatch_tool(
                 "mod_quiz_get_quizzes_by_courses",
                 params,
                 http,
-            )
-            .map_err(map_moodle_error)?
+            )?
         }
         "get_quiz_access_info" => {
             #[derive(Deserialize)]
@@ -616,8 +677,7 @@ pub fn dispatch_tool(
                 "mod_quiz_get_quiz_access_information",
                 vec![("quizid".into(), args.quiz_id.to_string())],
                 http,
-            )
-            .map_err(map_moodle_error)?
+            )?
         }
         "list_quiz_attempts" => {
             #[derive(Deserialize)]
@@ -636,8 +696,7 @@ pub fn dispatch_tool(
                     ("status".into(), "all".into()),
                 ],
                 http,
-            )
-            .map_err(map_moodle_error)?
+            )?
         }
         "get_quiz_attempt_review" => {
             #[derive(Deserialize)]
@@ -651,8 +710,7 @@ pub fn dispatch_tool(
                 "mod_quiz_get_attempt_review",
                 vec![("attemptid".into(), args.attempt_id.to_string())],
                 http,
-            )
-            .map_err(map_moodle_error)?
+            )?
         }
         "list_feedbacks" => {
             #[derive(Deserialize)]
@@ -668,8 +726,7 @@ pub fn dispatch_tool(
                 "mod_feedback_get_feedbacks_by_courses",
                 params,
                 http,
-            )
-            .map_err(map_moodle_error)?
+            )?
         }
         "list_choices" => {
             #[derive(Deserialize)]
@@ -685,8 +742,7 @@ pub fn dispatch_tool(
                 "mod_choice_get_choices_by_courses",
                 params,
                 http,
-            )
-            .map_err(map_moodle_error)?
+            )?
         }
         "get_choice_options" => {
             #[derive(Deserialize)]
@@ -700,8 +756,7 @@ pub fn dispatch_tool(
                 "mod_choice_get_choice_options",
                 vec![("choiceid".into(), args.choice_id.to_string())],
                 http,
-            )
-            .map_err(map_moodle_error)?
+            )?
         }
         "save_assignment_draft" => {
             #[derive(Deserialize)]
@@ -720,8 +775,7 @@ pub fn dispatch_tool(
             if let Some(item_id) = args.file_item_id {
                 params.push(("plugindata[files_filemanager]".into(), item_id.to_string()));
             }
-            call_function(config, token, "mod_assign_save_submission", params, http)
-                .map_err(map_moodle_error)?
+            call_function(config, token, "mod_assign_save_submission", params, http)?
         }
         "submit_assignment" => {
             #[derive(Deserialize)]
@@ -746,8 +800,7 @@ pub fn dispatch_tool(
                     ),
                 ],
                 http,
-            )
-            .map_err(map_moodle_error)?
+            )?
         }
         "upload_assignment_file" => {
             #[derive(Deserialize)]
@@ -772,8 +825,7 @@ pub fn dispatch_tool(
                     ("filecontent".into(), args.filecontent_base64),
                 ],
                 http,
-            )
-            .map_err(map_moodle_error)?
+            )?
         }
         "start_quiz_attempt" => {
             #[derive(Deserialize)]
@@ -794,8 +846,7 @@ pub fn dispatch_tool(
                 "preflightdata",
                 &to_nv_pairs(args.preflight_data),
             );
-            call_function(config, token, "mod_quiz_start_attempt", params, http)
-                .map_err(map_moodle_error)?
+            call_function(config, token, "mod_quiz_start_attempt", params, http)?
         }
         "save_quiz_answers" => {
             #[derive(Deserialize)]
@@ -813,8 +864,7 @@ pub fn dispatch_tool(
                 "preflightdata",
                 &to_nv_pairs(args.preflight_data),
             );
-            call_function(config, token, "mod_quiz_save_attempt", params, http)
-                .map_err(map_moodle_error)?
+            call_function(config, token, "mod_quiz_save_attempt", params, http)?
         }
         "finish_quiz_attempt" => {
             #[derive(Deserialize)]
@@ -847,8 +897,7 @@ pub fn dispatch_tool(
                 "preflightdata",
                 &to_nv_pairs(args.preflight_data),
             );
-            call_function(config, token, "mod_quiz_process_attempt", params, http)
-                .map_err(map_moodle_error)?
+            call_function(config, token, "mod_quiz_process_attempt", params, http)?
         }
         "submit_choice" => {
             #[derive(Deserialize)]
@@ -865,8 +914,7 @@ pub fn dispatch_tool(
                 "mod_choice_submit_choice_response",
                 params,
                 http,
-            )
-            .map_err(map_moodle_error)?
+            )?
         }
         "submit_feedback_page" => {
             #[derive(Deserialize)]
@@ -887,10 +935,13 @@ pub fn dispatch_tool(
                 ("goprevious".into(), bool_param(args.go_previous).into()),
             ];
             push_name_values(&mut params, "responses", &to_nv_pairs(args.responses));
-            call_function(config, token, "mod_feedback_process_page", params, http)
-                .map_err(map_moodle_error)?
+            call_function(config, token, "mod_feedback_process_page", params, http)?
         }
-        other => return Err(ToolError::InvalidInput(format!("unknown tool: {other}"))),
+        other => {
+            return Err(DispatchError::Tool(ToolError::InvalidInput(format!(
+                "unknown tool: {other}"
+            ))));
+        }
     };
     Ok(text_result(value.to_string()))
 }

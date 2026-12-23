@@ -19,6 +19,8 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.kurosiko.yadori.R
 
@@ -57,16 +59,26 @@ fun DeveloperMenuDialog(
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(stringResource(R.string.dev_pulley_label), modifier = Modifier.weight(1f))
-                    Switch(checked = usePulley, onCheckedChange = { usePulley = it })
+                    val pulleyLabel = stringResource(R.string.dev_pulley_label)
+                    Text(pulleyLabel, modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = usePulley,
+                        onCheckedChange = { usePulley = it },
+                        modifier = Modifier.semantics { contentDescription = pulleyLabel },
+                    )
                 }
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    Text(stringResource(R.string.dev_record_frames_label), modifier = Modifier.weight(1f))
-                    Switch(checked = recordFrames, onCheckedChange = { recordFrames = it })
+                    val recordFramesLabel = stringResource(R.string.dev_record_frames_label)
+                    Text(recordFramesLabel, modifier = Modifier.weight(1f))
+                    Switch(
+                        checked = recordFrames,
+                        onCheckedChange = { recordFrames = it },
+                        modifier = Modifier.semantics { contentDescription = recordFramesLabel },
+                    )
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = onSimulateWake) {

@@ -781,7 +781,7 @@ flowchart LR
 - [x] CI: `rust.yml`(fmt / clippy `-D warnings` / test / cargo-deny)、`relay.yml`(tsc / vitest)、`android.yml`(assembleDebug / lint / unit test)、`plugins.yml`(wasm32-wasip2 のビルド)
 - [x] `scripts/build-android-libs.sh`(cargo-ndk → `android/core-bridge/src/main/jniLibs`、UniFFI のバインディング生成)
 - [x] **S1 `spike/wasmtime-android`**: 最小の Android アプリから Rust を呼び、`hello` コンポーネントを Cranelift と Pulley の両方で実行する。計測項目: コンパイル時間、実行時間、APK サイズの増分、Android 14/15/16 実機での動作
-- [ ] **S2 `spike/relay-wake-latency`**: DO の WebSocket Hibernation と FCM の高優先度メッセージで、スリープ中の端末(`dumpsys deviceidle force-idle`)を起こし、WebSocket 接続までの遅延を 50 回測る。6 時間の FGS 上限を短縮した状態で `onTimeout` の挙動も確認する
+- [x] **S2 `spike/relay-wake-latency`**: DO の WebSocket Hibernation と FCM の高優先度メッセージで、スリープ中の端末(`dumpsys deviceidle force-idle`)を起こし、WebSocket 接続までの遅延を 50 回測る。6 時間の FGS 上限を短縮した状態で `onTimeout` の挙動も確認する
 - [ ] **S3 `spike/client-compat`**: 固定ツール 1 個を返す最小の MCP サーバーを workers.dev に置き、端末ごとの URL・OAuth (CIMD/DCR)・`isError`・SSE・タイムアウト(30/60/90 秒の遅延応答)を ChatGPT / Claude / Claude Code / Inspector で確認する
 - [ ] 検証結果を `docs/spikes/S1..S3.md` と ADR に記録し、[レビュー §6](00-concept-review.md) の Q1〜Q5 を確定させる
 
@@ -792,7 +792,7 @@ flowchart LR
 - 計測結果が §1.3 の目標を満たさない場合、計画の修正案が書かれている
 
 > [!NOTE]
-> 2026-12-23、所有者の指示により ADB 実機・手動操作が必要な M0 残項目（S2 50 回実配信本計測、実機 `onTimeout` 後の FCM 復帰、S2 残存リソース片付け、S3 ChatGPT / Claude Web 実接続、ADR-0006 正式確定）は [docs/verification/deferred.md](verification/deferred.md) に明記して保留し、暫定値のまま M1 実装へ進む。上記の未完了チェックボックスは実測完了まで未チェックのまま維持する。
+> 2026-12-23、S2 の強制 Doze 下 50 回実配信本計測（50/50 成功・`connected_ms` p50 `787 ms` / p95 `1014 ms`）、`onTimeout` 後の実高優先度 FCM 拒否ハンドリング（`D-M0-S2-2`）、および全一時リソースのクリーンアップ（`D-M0-S2-CLEANUP`）が完了し、ADR-0006 の実行方式（Cranelift）・FGS 種別（`dataSync`）・Wake 期限（15 秒）が確定した。S3 の ChatGPT / Claude Web 実画面接続確認および呼び出しタイムアウトの最終確認のみ [docs/verification/deferred.md](verification/deferred.md) で継続管理する。
 
 ### M1: コアとランタイム — `feat/m1-core-runtime`
 

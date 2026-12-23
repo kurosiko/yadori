@@ -1,3 +1,5 @@
+pub mod auth;
+
 #[cfg(target_arch = "wasm32")]
 pub mod bindings {
     wit_bindgen::generate!({

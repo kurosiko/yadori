@@ -35,6 +35,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.unit.dp
 import io.github.kurosiko.yadori.R
@@ -177,10 +179,19 @@ private fun PluginRowCard(
                     style = MaterialTheme.typography.labelSmall,
                 )
             }
+            val toggleLabel = "${plugin.name}: ${
+                if (plugin.enabled) {
+                    stringResource(R.string.plugin_enabled_label)
+                } else {
+                    stringResource(R.string.plugin_disabled_label)
+                }
+            }"
             Switch(
                 checked = plugin.enabled,
                 onCheckedChange = onToggle,
-                modifier = Modifier.testTag("plugin_switch_${plugin.id}"),
+                modifier = Modifier
+                    .testTag("plugin_switch_${plugin.id}")
+                    .semantics { contentDescription = toggleLabel },
             )
         }
     }
@@ -232,7 +243,18 @@ fun PluginDetailScreen(
                                 style = MaterialTheme.typography.bodySmall,
                             )
                         }
-                        Switch(checked = detail.enabled, onCheckedChange = onSetEnabled)
+                        val detailToggleLabel = "${detail.name}: ${
+                            if (detail.enabled) {
+                                stringResource(R.string.plugin_enabled_label)
+                            } else {
+                                stringResource(R.string.plugin_disabled_label)
+                            }
+                        }"
+                        Switch(
+                            checked = detail.enabled,
+                            onCheckedChange = onSetEnabled,
+                            modifier = Modifier.semantics { contentDescription = detailToggleLabel },
+                        )
                     }
                     if (detail.description.isNotBlank()) {
                         Text(detail.description, style = MaterialTheme.typography.bodyMedium)
