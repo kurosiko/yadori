@@ -2104,15 +2104,6 @@ dependencies = [
 ]
 
 [[package]]
-name = "modile"
-version = "0.1.0"
-dependencies = [
- "serde",
- "serde_json",
- "yadori-plugin-sdk",
-]
-
-[[package]]
 name = "moka"
 version = "0.12.16"
 source = "registry+https://github.com/rust-lang/crates.io-index"

@@ -19,7 +19,7 @@ Android にアプリを 1 つ入れるだけで、ChatGPT や Claude などの A
 | [docs/01-implementation-plan.md](docs/01-implementation-plan.md) | 実装計画書(機能、アーキテクチャ、技術スタック、詳細設計、マイルストーン) |
 | [docs/02-testing-and-debugging.md](docs/02-testing-and-debugging.md) | テストとデバッグの計画、症状別の手順 |
 | [docs/03-git-workflow.md](docs/03-git-workflow.md) | ブランチ運用、コミット規約、Definition of Done |
-| [docs/adr/](docs/adr/) | 設計判断の記録 (ADR-0001〜0008) |
+| [docs/adr/](docs/adr/) | 設計判断の記録 (ADR-0001〜0010) |
 
 ## 構成
 
@@ -48,7 +48,7 @@ AI クライアント ─HTTPS/MCP/OAuth─ Relay (Cloudflare Workers + DO) ─W
 cargo fmt --all --check
 cargo deny check
 cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
-cargo build --locked --release --target wasm32-wasip2 -p hello -p modile
+cargo build --locked --release --target wasm32-wasip2 -p hello -p echo-http
 cargo test --locked --workspace
 (cd relay && npm ci && npm run typecheck && npm test && npm audit --audit-level=high)
 ./scripts/e2e.sh
@@ -62,4 +62,4 @@ Android ビルド・検査（SDK ルートを `ANDROID_HOME`、NDK を `ANDROID_
 ./scripts/check-debug-apks.sh
 ```
 
-セルフホストリレーの構築手順は [relay/README.md](relay/README.md)、Modile プラグインは [plugins/modile/README.md](plugins/modile/README.md) を参照。
+セルフホストリレーの構築手順は [relay/README.md](relay/README.md)、プラグイン開発・別リポジトリ構成は [docs/plugin-dev-guide.md](docs/plugin-dev-guide.md)、複数サイト対応 Modile プラグインは別リポジトリ `kurosiko/yadori-plugin-modile`（[ADR-0010](docs/adr/0010-external-plugin-repositories.md)）を参照。

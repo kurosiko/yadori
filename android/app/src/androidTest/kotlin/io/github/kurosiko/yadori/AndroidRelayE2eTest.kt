@@ -321,6 +321,184 @@ class AndroidRelayE2eTest {
         }
     }
 
+    /**
+     * Opt-in real-device regression test verifying that `secrets.get` (AndroidKeystoreManager.open
+     * over UniFFI/JNI) and `wasi:http` (bionic DNS + reqwest/rustls) are offloaded off Wasmtime's
+     * mmap async fiber stack and do not crash the process with SIGSEGV.
+     */
+    @Test
+    fun realDeviceModileSecretsAndHttpsOffloadCheck() {
+        val args = InstrumentationRegistry.getArguments()
+        val relayUrl = args.getString("yadori.relayUrl")?.trimEnd('/')
+        val modilePkgPath = args.getString("yadori.modilePkgPath")
+        Assume.assumeFalse(
+            "Skipping realDeviceModileSecretsAndHttpsOffloadCheck without yadori.relayUrl and yadori.modilePkgPath",
+            relayUrl.isNullOrBlank() || modilePkgPath.isNullOrBlank(),
+        )
+        val baseUrl = relayUrl!!
+        val pkgBytes = File(modilePkgPath!!).readBytes()
+
+        uniffiEnsureInitialized()
+        val context = InstrumentationRegistry.getInstrumentation().targetContext
+        val dataDir = File(context.cacheDir, "yadori-modile-offload-${System.nanoTime()}").apply { mkdirs() }
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val bridge = PlatformBridge(AndroidKeystoreManager(), RelayTestNoOpSink, scope = scope)
+        val core = YadoriCoreHandle(
+            config = FfiCoreConfig(
+                dataDir = dataDir.absolutePath,
+                executionMode = FfiExecutionMode.CRANELIFT,
+                verificationMode = FfiVerificationMode.REQUIRE_SIGNATURE,
+                askTimeoutSecs = 5u,
+                rateLimitPerMin = 120u,
+                auditRetentionDays = 30u,
+            ),
+            platform = bridge,
+        )
+
+        try {
+            core.start()
+            val installed = core.installPackageDirect(
+                pkgBytes,
+                FfiPermissionDecisions(network = true, storage = true, notifications = false),
+            )
+            assertEquals("modile", installed.id)
+            val defaultProfile = core.listProfiles().first { it.slug == "default" }
+            core.setProfilePlugins(defaultProfile.id, listOf(installed.id))
+
+            core.setPluginConfig("modile", JSONObject().put("base_url", baseUrl).toString())
+            core.setPluginSecret("modile", "moodle_username", "dummy-user")
+            core.setPluginSecret("modile", "moodle_password", "dummy-pass")
+
+            val deviceId = core.connectTunnel(baseUrl, FfiConnectReason.USER)
+            assertTrue(waitUntil(10_000L) { core.status().tunnelState == "connected" })
+
+            val redirectUri = "http://127.0.0.1:19999/cb"
+            val dcrResp = httpRequest(
+                method = "POST",
+                url = "$baseUrl/register",
+                contentType = "application/json",
+                body = JSONObject()
+                    .put("client_name", "Yadori Modile Offload Test")
+                    .put("redirect_uris", JSONArray().put(redirectUri))
+                    .put("token_endpoint_auth_method", "none")
+                    .toString(),
+            )
+            assertEquals("DCR failed: ${dcrResp.body}", 201, dcrResp.code)
+            val clientId = JSONObject(dcrResp.body).getString("client_id")
+            val resource = "$baseUrl/d/${enc(deviceId)}/p/default/mcp"
+
+            val verifier = randomPkceVerifier()
+            val challenge = pkceS256(verifier)
+            val authUrl = "$baseUrl/authorize?response_type=code" +
+                "&client_id=${enc(clientId)}" +
+                "&redirect_uri=${enc(redirectUri)}" +
+                "&code_challenge=${enc(challenge)}" +
+                "&code_challenge_method=S256" +
+                "&resource=${enc(resource)}" +
+                "&scope=${enc("tools:read tools:write")}" +
+                "&state=st-modile"
+            val authResp = httpRequest("GET", authUrl)
+            assertEquals("authorize failed", 200, authResp.code)
+            val consentReq = waitForConsent(bridge, emptySet())
+            core.resolveConsent(consentReq.id, true)
+            bridge.clearPendingConsent(consentReq.id)
+
+            val waitOk = httpRequest("GET", "$baseUrl/authorize/wait?cid=${enc(consentReq.id)}&device_id=${enc(deviceId)}&timeout_ms=5000")
+            assertEquals(200, waitOk.code)
+            val redirectTo = JSONObject(waitOk.body).getString("redirect_to")
+            val authCode = extractQueryParam(redirectTo, "code")
+            assertNotNull("auth code missing in $redirectTo", authCode)
+
+            val tokenResp = httpRequest(
+                method = "POST",
+                url = "$baseUrl/token",
+                contentType = "application/x-www-form-urlencoded",
+                body = "grant_type=authorization_code" +
+                    "&client_id=${enc(clientId)}" +
+                    "&code=${enc(authCode!!)}" +
+                    "&redirect_uri=${enc(redirectUri)}" +
+                    "&code_verifier=${enc(verifier)}" +
+                    "&resource=${enc(resource)}",
+            )
+            assertEquals("token exchange failed: ${tokenResp.body}", 200, tokenResp.code)
+            val accessToken = JSONObject(tokenResp.body).getString("access_token")
+            val authHeaders = mapOf("Authorization" to "Bearer $accessToken")
+
+            val initResp = httpRequest(
+                method = "POST",
+                url = resource,
+                contentType = "application/json",
+                headers = authHeaders,
+                body = JSONObject()
+                    .put("jsonrpc", "2.0")
+                    .put("id", 1)
+                    .put("method", "initialize")
+                    .put(
+                        "params",
+                        JSONObject()
+                            .put("protocolVersion", "2025-11-25")
+                            .put("capabilities", JSONObject())
+                            .put("clientInfo", JSONObject().put("name", "yadori-modile-offload").put("version", "0.1.0")),
+                    )
+                    .toString(),
+            )
+            assertEquals("initialize failed: ${initResp.body}", 200, initResp.code)
+            val sessionId = initResp.headers.entries
+                .firstOrNull { it.key.equals("Mcp-Session-Id", ignoreCase = true) }
+                ?.value
+                ?.firstOrNull()
+            assertNotNull("missing Mcp-Session-Id", sessionId)
+            val mcpHeaders = authHeaders + mapOf("Mcp-Session-Id" to sessionId!!)
+
+            httpRequest(
+                method = "POST",
+                url = resource,
+                contentType = "application/json",
+                headers = mcpHeaders,
+                body = JSONObject().put("jsonrpc", "2.0").put("method", "notifications/initialized").toString(),
+            )
+
+            val callResp = httpRequest(
+                method = "POST",
+                url = resource,
+                contentType = "application/json",
+                headers = mcpHeaders,
+                body = JSONObject()
+                    .put("jsonrpc", "2.0")
+                    .put("id", 2)
+                    .put("method", "tools/call")
+                    .put(
+                        "params",
+                        JSONObject()
+                            .put("name", "modile__get_site_info")
+                            .put("arguments", JSONObject()),
+                    )
+                    .toString(),
+            )
+            assertEquals("modile__get_site_info HTTP failed: ${callResp.body}", 200, callResp.code)
+            val result = JSONObject(callResp.body).getJSONObject("result")
+            assertTrue("expected isError=true from staging 404, got ${callResp.body}", result.getBoolean("isError"))
+            assertTrue(
+                "expected HTTP 404 from staging /login/token.php, got ${callResp.body}",
+                callResp.body.contains("HTTP 404"),
+            )
+
+            val audits = core.queryAudit(
+                FfiAuditQuery("modile", null, null, null, null, null, 20u),
+            )
+            val entry = audits.firstOrNull { it.pluginId == "modile" && it.tool == "get_site_info" }
+            assertNotNull("expected modile.get_site_info audit entry", entry)
+            assertEquals(null, entry!!.argsPreview)
+            assertFalse("expected non-empty egressJson", entry.egressJson.isNullOrBlank())
+            Log.i(TAG, "realDeviceModileSecretsAndHttpsOffloadCheck PASSED")
+        } finally {
+            runCatching { core.disconnectTunnel() }
+            runCatching { core.stop() }
+            scope.cancel()
+            dataDir.deleteRecursively()
+        }
+    }
+
     private fun callTool(resource: String, headers: Map<String, String>, id: Int, name: String): HttpResp =
         httpRequest(
             method = "POST",

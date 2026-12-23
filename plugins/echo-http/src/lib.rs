@@ -44,6 +44,8 @@ impl ToolHandler for EchoHttpPlugin {
             .map_err(|e| ToolError::InvalidInput(format!("invalid arguments: {e}")))?;
         #[cfg(target_arch = "wasm32")]
         {
+            // Touch baseline config import so runtime offload tests cover config::get too.
+            let _ = yadori_plugin_sdk::config::get();
             let resp = yadori_plugin_sdk::http::request("GET", &args.url, &[], None)
                 .map_err(ToolError::Upstream)?;
             let payload = serde_json::json!({

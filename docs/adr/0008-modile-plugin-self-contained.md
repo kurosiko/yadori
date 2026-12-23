@@ -1,6 +1,6 @@
 # ADR-0008: `plugins/modile` の自己完結型同期 Moodle REST クライアント実装
 
-- 状態: 承認（2026-12-23）
+- 状態: 承認（2026-12-23）／リポジトリ分離については [ADR-0010](0010-external-plugin-repositories.md) で更新（2026-12-24）
 - 日付: 2026-12-23
 - 関連: [計画書](../01-implementation-plan.md) §7.1、§7.2、§7.13、§8、[ADR-0001](0001-wasm.md)、[ADR-0007](0007-wasip2-std-cli-stubs.md)
 

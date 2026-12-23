@@ -478,6 +478,7 @@ impl YadoriCoreHandle {
         catch_ffi(|| {
             let runtime = Builder::new_multi_thread()
                 .worker_threads(2)
+                .thread_stack_size(2 * 1024 * 1024)
                 .thread_name("yadori-core")
                 .enable_all()
                 .build()
