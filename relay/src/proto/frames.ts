@@ -29,6 +29,7 @@ export const frameSchema = z.discriminatedUnion("t", [
     id: z.string().min(1),
     sid: z.string().min(1),
     proto: z.string().min(1),
+    profile: z.string().min(1).optional(),
     client: clientRefSchema,
     grant: z.string().min(1),
     body: z.unknown(),

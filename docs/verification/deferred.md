@@ -14,6 +14,7 @@ ADB 実機・手動操作・外部クライアントなど、現時点で未実�
 | `D-M0-S2-CLEANUP` | M0 S2 | S2 検証で作成した端末側・GCP/Firebase 側の残存リソースの片付け | 一部未完了 | Cloudflare Worker `yadori-s2`（と Secrets）は削除済み（HTTP API `code: 10007` で不在確認）。端末側と GCP/Firebase 側の片付けが未完了 |
 | `D-M0-S3-1` | M0 S3 | ChatGPT 開発者モードおよび Claude Web / Desktop の実画面接続検証 | 保留 | 公開クライアント情報による認可応答 8 件、Claude Code、Inspector、TS SDK は確認済み。ChatGPT 実画面は所有者の手動操作待ち、Claude Web / Desktop は環境上未利用 |
 | `D-M0-ADR6` | M0 ADR-0006 | FGS 種別（`dataSync`）および Wake 期限（15 秒）の正式確定 | 暫定運用 | Cranelift 既定（S1 Pixel 9 実測済み）は確定。FGS 種別・Wake 期限は `D-M0-S2-1` / `D-M0-S2-2` / `D-M0-S3-1` の完了後に確定する |
+| `D-M2-STAGING-1` | M2 staging | staging (`workers.dev`) へ本リレーをデプロイし、ChatGPT / Claude Web / Desktop から `yadori-hostd --relay` 経由でツールを呼び出す実接続確認 | 保留 | ローカル `wrangler dev` + `yadori-hostd --relay` + OAuth/MCP ハーネスの E2E 全シナリオは [m2.md](m2.md) で合格済み。外部クライアント操作および staging デプロイは後日に保留する |
 
 ## 各項目の詳細
 
@@ -52,3 +53,8 @@ ADB 実機・手動操作・外部クライアントなど、現時点で未実�
 
 - M1 / M2 の実装では [ADR-0006](../adr/0006-runtime-wake.md) の暫定値（Cranelift 既定・Pulley 切替可能、オンデマンド FGS は `dataSync`、Wake 期限は 15 秒）を使用する。
 - 上記 `D-M0-S2-1`・`D-M0-S2-2`・`D-M0-S3-1` の実測結果が揃った時点で正式確定または修正する。
+
+### `D-M2-STAGING-1`: M2 staging での実外部クライアント接続確認
+
+- M2 のローカル結合テスト（`./scripts/e2e.sh`）およびリレー単体テスト（Vitest 18 件）は [M2 検証記録](m2.md) のとおり完了。
+- 本番リレーコードの `staging` (`workers.dev`) デプロイと、ChatGPT / Claude Web / Desktop 実画面から `yadori-hostd --relay` 経由で `hello__greet` 等を呼ぶ確認は未実施のまま保留する（M0 検証用 `yadori-s3-1911c7b8` には上書きしないこと）。

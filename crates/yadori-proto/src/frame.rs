@@ -30,6 +30,8 @@ pub enum FrameBody {
         id: String,
         sid: String,
         proto: String,
+        #[serde(default, skip_serializing_if = "Option::is_none")]
+        profile: Option<String>,
         client: ClientRef,
         grant: String,
         body: Value,

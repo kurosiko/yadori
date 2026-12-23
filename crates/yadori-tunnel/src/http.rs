@@ -1,0 +1,152 @@
+use serde::{Deserialize, Serialize};
+use ulid::Ulid;
+use url::Url;
+use yadori_proto::{
+    DEVICE_JWT_MAX_TTL_SECS, DeviceJwtClaims, EcPublicJwk, sec1_to_ec_jwk, sign_device_jwt,
+};
+
+use crate::TunnelError;
+
+#[derive(Debug, Serialize)]
+struct RegisterDeviceRequest<'a> {
+    public_key: EcPublicJwk,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    fcm_token: Option<&'a str>,
+    app_version: &'a str,
+}
+
+#[derive(Debug, Deserialize)]
+struct RegisterDeviceResponse {
+    device_id: String,
+}
+
+#[derive(Debug, Serialize)]
+struct UpdatePushRequest<'a> {
+    fcm_token: &'a str,
+}
+
+/// Normalizes a relay URL to its canonical origin string (e.g. `https://relay.example.com`).
+pub fn relay_origin(relay_url: &str) -> Result<String, TunnelError> {
+    let url = Url::parse(relay_url).map_err(|e| TunnelError::InvalidUrl(e.to_string()))?;
+    match url.scheme() {
+        "http" | "https" => Ok(url.origin().ascii_serialization()),
+        other => Err(TunnelError::InvalidUrl(format!(
+            "unsupported relay scheme '{other}', expected http or https"
+        ))),
+    }
+}
+
+/// Builds the WebSocket tunnel endpoint URL (`wss://...` for `https://`, `ws://...` for `http://`).
+pub fn tunnel_ws_url(relay_url: &str, device_id: &str) -> Result<String, TunnelError> {
+    let mut url = Url::parse(relay_url).map_err(|e| TunnelError::InvalidUrl(e.to_string()))?;
+    let ws_scheme = match url.scheme() {
+        "https" => "wss",
+        "http" => "ws",
+        other => {
+            return Err(TunnelError::InvalidUrl(format!(
+                "unsupported relay scheme '{other}', expected http or https"
+            )));
+        }
+    };
+    url.set_scheme(ws_scheme)
+        .map_err(|_| TunnelError::InvalidUrl("failed to switch scheme to ws/wss".into()))?;
+    url.set_query(None);
+    url.set_fragment(None);
+    {
+        let mut segs = url
+            .path_segments_mut()
+            .map_err(|_| TunnelError::InvalidUrl("relay URL cannot be a base".into()))?;
+        segs.pop_if_empty();
+        segs.push("v1");
+        segs.push("devices");
+        segs.push(device_id);
+        segs.push("tunnel");
+    }
+    Ok(url.to_string())
+}
+
+/// Builds an ES256-signed short-lived device JWT (`exp = now + 60s`).
+pub fn build_device_jwt<F>(
+    device_id: &str,
+    relay_url: &str,
+    now_secs: i64,
+    signer: F,
+) -> Result<String, TunnelError>
+where
+    F: FnOnce(&[u8]) -> Result<Vec<u8>, String>,
+{
+    let aud = relay_origin(relay_url)?;
+    let claims = DeviceJwtClaims {
+        sub: device_id.to_string(),
+        aud,
+        iat: now_secs,
+        exp: now_secs.saturating_add(DEVICE_JWT_MAX_TTL_SECS),
+        jti: Ulid::generate().to_string(),
+    };
+    Ok(sign_device_jwt(&claims, signer)?)
+}
+
+/// Registers a device with the relay via `POST /v1/devices` and returns its `device_id`.
+pub async fn register_device(
+    relay_url: &str,
+    public_key_sec1: &[u8],
+    fcm_token: Option<&str>,
+    app_version: &str,
+) -> Result<String, TunnelError> {
+    let origin = relay_origin(relay_url)?;
+    let endpoint = format!("{origin}/v1/devices");
+    let public_key = sec1_to_ec_jwk(public_key_sec1)?;
+    let client = reqwest::Client::new();
+    let res = client
+        .post(&endpoint)
+        .json(&RegisterDeviceRequest {
+            public_key,
+            fcm_token,
+            app_version,
+        })
+        .send()
+        .await
+        .map_err(|e| TunnelError::Http(e.to_string()))?;
+    if !res.status().is_success() {
+        return Err(TunnelError::Http(format!(
+            "register_device failed with status {}",
+            res.status()
+        )));
+    }
+    let body: RegisterDeviceResponse = res
+        .json()
+        .await
+        .map_err(|e| TunnelError::Http(e.to_string()))?;
+    Ok(body.device_id)
+}
+
+/// Updates the device's FCM token via `PUT /v1/devices/{id}/push` authenticated with a device JWT.
+pub async fn update_push_token<F>(
+    relay_url: &str,
+    device_id: &str,
+    fcm_token: &str,
+    now_secs: i64,
+    signer: F,
+) -> Result<(), TunnelError>
+where
+    F: FnOnce(&[u8]) -> Result<Vec<u8>, String>,
+{
+    let origin = relay_origin(relay_url)?;
+    let jwt = build_device_jwt(device_id, relay_url, now_secs, signer)?;
+    let endpoint = format!("{origin}/v1/devices/{device_id}/push");
+    let client = reqwest::Client::new();
+    let res = client
+        .put(&endpoint)
+        .bearer_auth(jwt)
+        .json(&UpdatePushRequest { fcm_token })
+        .send()
+        .await
+        .map_err(|e| TunnelError::Http(e.to_string()))?;
+    if !res.status().is_success() {
+        return Err(TunnelError::Http(format!(
+            "update_push_token failed with status {}",
+            res.status()
+        )));
+    }
+    Ok(())
+}

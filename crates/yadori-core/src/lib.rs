@@ -1,4 +1,6 @@
 pub mod platform;
+pub mod recorder;
+pub mod tunnel;
 
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::PathBuf;
@@ -223,6 +225,9 @@ pub struct YadoriCore {
     runtime: PluginRuntime,
     running: AtomicBool,
     previews: Mutex<BTreeMap<String, VerifiedPackage>>,
+    device_meta: Mutex<Option<tunnel::DeviceMeta>>,
+    active_tunnel: Mutex<Option<tunnel::ActiveTunnel>>,
+    frame_recorder: Mutex<Option<Arc<recorder::FrameRecorder>>>,
 }
 
 impl YadoriCore {
@@ -273,12 +278,16 @@ impl YadoriCore {
         });
         let runtime = PluginRuntime::new(rt_cfg, callbacks, dns, http_backend)?;
 
+        let device_meta = tunnel::load_device_meta(&config.data_dir);
         Ok(Arc::new(Self {
             config,
             shared,
             runtime,
             running: AtomicBool::new(false),
             previews: Mutex::new(BTreeMap::new()),
+            device_meta: Mutex::new(device_meta),
+            active_tunnel: Mutex::new(None),
+            frame_recorder: Mutex::new(None),
         }))
     }
 
@@ -314,6 +323,7 @@ impl YadoriCore {
     }
 
     pub async fn stop(&self) {
+        self.disconnect_tunnel().await;
         self.running.store(false, Ordering::Relaxed);
         self.shared.platform.on_event(CoreEvent::Stopped);
     }
@@ -723,6 +733,13 @@ impl YadoriCore {
             .lock()
             .unwrap_or_else(|e| e.into_inner())
             .revoke_grant(id, now_unix_secs())?;
+        if let Some(sender) = self.active_tunnel_sender() {
+            let frame = yadori_proto::Frame::new(yadori_proto::FrameBody::Revoke {
+                grant_id: id.to_string(),
+            });
+            self.record_frame("out", &frame);
+            let _ = sender.try_send(frame);
+        }
         self.shared
             .platform
             .on_event(CoreEvent::GrantRevoked { id: id.to_string() });
@@ -887,6 +904,70 @@ impl YadoriCore {
             }
         }
         Ok(state)
+    }
+
+    pub fn build_profile_catalog(&self, profile: &str) -> Result<Catalog, CoreError> {
+        let profile_id = self.resolve_profile_id(profile)?;
+        let state = self.build_policy_state()?;
+        let snapshot: Vec<(String, RtToolDef)> = {
+            let loaded = self
+                .shared
+                .loaded_tools
+                .lock()
+                .unwrap_or_else(|e| e.into_inner());
+            let assigned = state.profile_plugins.get(&profile_id);
+            let mut items = Vec::new();
+            for (plugin_id, (_, tools)) in loaded.iter() {
+                if !state.enabled_plugins.contains(plugin_id) {
+                    continue;
+                }
+                if !assigned.is_some_and(|set| set.contains(plugin_id)) {
+                    continue;
+                }
+                for t in tools {
+                    items.push((plugin_id.clone(), t.clone()));
+                }
+            }
+            items
+        };
+
+        let mut out = Vec::new();
+        for (plugin_id, t) in snapshot {
+            let key = ToolKey::new(plugin_id.clone(), t.name.clone());
+            let profile_rule = state
+                .profile_overrides
+                .get(&(profile_id.clone(), key.clone()));
+            let global_rule = state.user_policies.get(&key);
+            let default_rule = state.manifest_defaults.get(&key);
+            let denied = matches!(profile_rule, Some(PolicyRule::Deny))
+                || (profile_rule.is_none() && matches!(global_rule, Some(PolicyRule::Deny)))
+                || (profile_rule.is_none()
+                    && global_rule.is_none()
+                    && matches!(default_rule, Some(PolicyRule::Deny)));
+            if denied {
+                continue;
+            }
+            let input_schema = serde_json::from_str(&t.input_schema)
+                .unwrap_or_else(|_| serde_json::json!({ "type": "object" }));
+            let output_schema = t
+                .output_schema
+                .as_deref()
+                .and_then(|s| serde_json::from_str(s).ok());
+            out.push(PublicTool {
+                name: public_tool_name(&plugin_id, &t.name),
+                title: t.title,
+                description: t.description,
+                input_schema,
+                output_schema,
+                annotations: PublicToolAnnotations {
+                    read_only_hint: t.annotations.read_only,
+                    destructive_hint: t.annotations.destructive,
+                    idempotent_hint: t.annotations.idempotent,
+                    open_world_hint: t.annotations.open_world,
+                },
+            });
+        }
+        Ok(Catalog::from_tools(out))
     }
 
     fn record_audit(&self, entry: NewAuditEntry) {

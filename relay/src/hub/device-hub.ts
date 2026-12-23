@@ -1378,6 +1378,7 @@ export class DeviceHub extends DurableObject<RelayEnv> {
       id: requestId,
       sid: args.sid,
       proto: args.proto,
+      profile: args.profile,
       client: {
         id: args.clientId,
         ...(args.clientName ? { name: args.clientName } : {}),

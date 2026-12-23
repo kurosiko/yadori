@@ -17,11 +17,14 @@ yadori-manifest = { path = "../yadori-manifest" }
 yadori-mcp = { path = "../yadori-mcp" }
 yadori-package = { path = "../yadori-package" }
 yadori-policy = { path = "../yadori-policy" }
+yadori-proto = { path = "../yadori-proto" }
 yadori-runtime = { path = "../yadori-runtime" }
 yadori-store = { path = "../yadori-store" }
+yadori-tunnel = { path = "../yadori-tunnel" }
 zeroize = "1"
 
 [dev-dependencies]
 bytes = "1"
 http = "1"
+p256 = { version = "0.14", features = ["ecdsa"] }
 tempfile = "3"

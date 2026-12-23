@@ -77,6 +77,7 @@ pub enum CoreEvent {
     PluginAutoDisabled { id: String, reason: String },
     GrantRevoked { id: String },
     CatalogChanged { profile: String },
+    TunnelStateChanged { state: String },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]

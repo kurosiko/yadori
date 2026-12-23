@@ -26,6 +26,7 @@ export interface ReqFrame {
   id: string;
   sid: string;
   proto: string;
+  profile?: string;
   client: ClientRef;
   grant: string;
   body: unknown;
