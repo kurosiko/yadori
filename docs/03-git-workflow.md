@@ -120,11 +120,12 @@ Refs: docs/01-implementation-plan.md §7.4
 
 ## 7. リモート
 
-現時点ではローカルのリポジトリのみ。GitHub に公開する場合は、次のように設定する:
+2026-12-23 に非公開の [kurosiko/yadori](https://github.com/kurosiko/yadori) を作成した。初回に送信したのは `main`、`develop`、`feat/m0-foundation`、`task/m0-foundation`。spike はローカルで管理し、結果を基盤ブランチの文書に記録する。
 
-```bash
-gh repo create kurosiko/yadori --private --source . --remote origin
-git push -u origin main develop 'feat/*' 'spike/*'
-```
+`main` と `develop` は管理者にも PR と最新のベースに対する 4 件のチェック成功を必須とし、強制プッシュと削除を禁止した。必須チェック名は `m0-rust`、`m0-plugins`、`m0-relay`、`m0-android`。名前を変更するときは保護設定も更新する。
 
-そのうえで、`main` と `develop` にブランチ保護(PR 必須、CI 必須、force push 禁止)を設定する。
+## 8. M0 の GitHub Actions
+
+push と PR で 4 件が起動する。既定ではリポジトリ専用の `yadori-m0` ラベルを持つ Linux x86_64 セルフホストランナーで実行する。登録がなければキューで待機する。課金を避けるため GitHub ホスト型への自動切り替えは行わない。リポジトリ変数 `M0_RUNNER` を明示的に `ubuntu-latest` にした場合のみ GitHub ホスト型を使用する。変更前に利用枠と課金設定を確認する。
+
+セルフホストの場合は [README の動作確認](../README.md#m0-の動作確認) にある Rust ツールチェーンとターゲット、cargo-ndk 4.1.2、cargo-deny 0.22.3、Node 24、Java 21、Android SDK と NDK を事前に用意する。Git、curl、unzip、cmp とビルド用の C ツールチェーンも必要。ジョブに個人のホームや認証情報を渡さない。信頼できるコミットだけを確認してから隔離した使い捨てランナーをジョブごとに用意し、実行後は登録が残っていないことを確認する。

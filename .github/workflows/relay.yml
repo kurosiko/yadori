@@ -1,0 +1,26 @@
+name: Relay CI
+
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  check:
+    name: m0-relay
+    runs-on: ${{ vars.M0_RUNNER == 'ubuntu-latest' && 'ubuntu-latest' || 'yadori-m0' }}
+    timeout-minutes: 5
+    defaults:
+      run:
+        working-directory: relay
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - if: runner.environment == 'github-hosted'
+        uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: node --version | grep -E "^v24[.]"
+      - run: npm ci
+      - run: npm run typecheck
+      - run: npm test
+      - run: npx --no-install wrangler deploy --dry-run

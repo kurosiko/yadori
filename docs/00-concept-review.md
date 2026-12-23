@@ -2,7 +2,7 @@
 
 - 対象: 「Mobile MCP 構想」(リレー + スマホ上の MCP Runtime + WASM プラグイン)
 - 作成日: 2026-12-23
-- 仮コードネーム: **Yadori（宿り）** — プラグインがスマホに「宿る」。`Mobile MCP` は同名プロジェクトがあり、`Kakehashi` は同名企業が MCP 関連 OSS を出しているので避けた。正式名称を決める前に、商標・Play パッケージ名・ドメインを確認すること
+- 正式名称: **Yadori（宿り）** — プラグインがスマホに「宿る」。`Mobile MCP` は同名プロジェクトがあり、`Kakehashi` は同名企業が MCP 関連 OSS を出しているので避けた。
 - このレビューを踏まえた実装計画は [01-implementation-plan.md](01-implementation-plan.md)
 
 ---
@@ -178,10 +178,10 @@ Modile の Relay にもカタログ (`catalog.mjs`) の仕組みがあるので�
 | D8 | リレーは TypeScript + Cloudflare Workers + Durable Objects (SQLite) で、OSS としてセルフホスト可能にする | Modile の資産を活かせる。信頼性の担保 |
 | D9 | ツール名は `plugin__tool`、64 文字以内 | クライアント間の互換性 |
 
-## 6. 未決事項(M0 の検証で決める)
+## 6. M0 の確認事項
 
-- Q1: 常駐モードで使う FGS の種類 (`dataSync` / `specialUse` / `connectedDevice`) と配布チャネルごとの扱い
-- Q2: FCM ウェイクから最初の応答までの遅延が、各クライアントのタイムアウト内に収まるか(目標: p95 で 8 秒以内)
-- Q3: Wasmtime + Cranelift が実機(Android 14〜16、arm64)で動くか。APK サイズの増加量
-- Q4: ChatGPT のカスタム MCP が、端末ごとに異なる URL で問題なく動くか
-- Q5: 正式名称
+- Q1（暫定・保留中）: オンデマンド既定は `dataSync` を暫定採用。常駐モードの FGS 種類と配布チャネルごとの扱いは [保留項目一覧](verification/deferred.md) と [ADR-0006](adr/0006-runtime-wake.md) で継続確認する。
+- Q2（暫定・保留中）: [S2](spikes/S2.md) の中断参考値（Pixel 6 Pro・11 回のみ）では `connected_ms` 569〜914 ms、`first_response_ms` 646〜989 ms。50 回本計測・WASM/MCP を含む初回応答・実機 `onTimeout` 後の FCM 復帰は [保留項目一覧](verification/deferred.md) に記録してスキップ中。
+- Q3（確認済み） [S1](spikes/S1.md) の Pixel 9 実機で Android 14〜16 の全 30 試行に成功。arm64 APK の増分は Cranelift 限定で 8,173,880 バイト、Pulley 併用で 10,107,656 バイト。
+- Q4（保留中）: 公開クライアント情報による認可応答 8 件・Claude Code・Inspector・TS SDK は確認済み。ChatGPT 開発者モード実画面と Claude Web / Desktop は [保留項目一覧](verification/deferred.md) を参照。
+- Q5: 2026-12-23 にプロジェクト所有者が正式名称を **Yadori** に決定。公開前の注意点は [M0 検証記録](verification/m0.md) を参照。
