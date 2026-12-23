@@ -5,6 +5,7 @@ members = [
     "sdk/rust/*",
     "plugins/hello",
     "plugins/echo-http",
+    "plugins/modile",
     "plugins/testing/*",
 ]
 

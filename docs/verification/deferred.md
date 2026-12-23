@@ -24,6 +24,7 @@ ADB 実機・手動操作・外部クライアントなど、現時点で未実�
 | `D-M4-ASK-LIVE-1` | M4 実機 | 書き込み系ツールの実行時に承認通知が表示され、許可・拒否・タイムアウトが AI 側へ正しく伝わる実機確認 | スキップ | 実機・リレー接続・外部クライアントが必要（承認タイムアウト自動取消・通知キャンセルの単体テストは実装済み） |
 | `D-M4-COMPOSE-INSTR-1` | M4 計測 | `M4ComposeUiTest`（インストール確認・ポリシー変更・グラント失効）のエミュレーター / 実機実行 | スキップ | Android エミュレーター / 実機が必要（`compileGithubDebugAndroidTestKotlin` でコンパイル確認済み） |
 | `D-M4-A11Y-1` | M4 実機 | TalkBack 操作性およびフォントサイズ 200% 表示でのレイアウト崩れ確認 | スキップ | 実機 / エミュレーター画面検証が必要（`FlowRow` 折り返し・スクロール可能なダイアログは実装済み） |
+| `D-M5-LIVE-1` | M5 実サイト / 実機 | 実 Moodle サイト（`~/git/modile/docs/live-verification.md` 準拠）および Android 実機の Yadori 経由で ChatGPT / Claude から読み取り 15 ツール・提出系 `ask` / `allow-until` を検証 | スキップ | 実機・実 Moodle 資格情報・外部クライアントが必要（fixture 統合テスト `crates/yadori-core/tests/modile_plugin.rs` は [m5.md](m5.md) で合格済み） |
 
 ## 各項目の詳細
 
@@ -77,3 +78,8 @@ ADB 実機・手動操作・外部クライアントなど、現時点で未実�
 
 - 非 ADB 範囲（SAF `.yadori` 取り込み、権限確認ダイアログ、Plugins / Security / Logs 画面、動的 `config_schema` フォーム、マスク付き秘密情報入力、プロファイル編集、デバッグログリングバッファ、JVM 単体テスト、Compose UI テストのコンパイル、lint）は [M4 検証記録](m4.md) で管理する。
 - `D-M4-ECHO-CLAUDE-1`、`D-M4-ASK-LIVE-1`、`D-M4-COMPOSE-INSTR-1`、`D-M4-A11Y-1` は実機 / エミュレーター / 外部クライアントが揃い次第実施する。
+
+### `D-M5-LIVE-1`: M5 実 Moodle サイト / 実機 / 外部クライアント検証
+
+- [ADR-0008](../adr/0008-modile-plugin-self-contained.md) により `plugins/modile` を自己完結型 WASM コンポーネント（23 ツール: 読み取り 15 + 変更・提出 8）として実装し、`crates/yadori-core/tests/modile_plugin.rs` で fixture ベースの全件検証を完了（[m5.md](m5.md)）。
+- 実 Moodle サイトへの接続（`moodle.example.edu` 差し替え・実トークン設定・SSO 不要サイトでの確認）、および Android 実機と ChatGPT / Claude での動作・監査ログ確認は未実施のまま保留する。

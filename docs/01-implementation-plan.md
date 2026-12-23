@@ -893,6 +893,9 @@ flowchart LR
 - 提出系のツールは、`ask` で承認したとき、または `allow-until` の期間中だけ実行される
 - プラグインのネットワーク先が、マニフェストのドメインに限られていることを監査ログで確認できる
 
+> [!NOTE]
+> 2026-12-23、[ADR-0008](adr/0008-modile-plugin-self-contained.md) に基づき `plugins/modile`（読み取り 15 + 変更・提出 8 の計 23 ツール）を自己完結型 WASM コンポーネントとして実装し、fixture ベースの `YadoriCore` 統合テスト（`crates/yadori-core/tests/modile_plugin.rs`）で全 15 読み取りツール・`ask`/`allow-until`・Egress Guard・監査ログ秘密情報非漏洩を [docs/verification/m5.md](verification/m5.md) で検証済み。実 Moodle サイト・Android 実機・ChatGPT / Claude での確認は [docs/verification/deferred.md](verification/deferred.md) の `D-M5-LIVE-1` として保留し、完了扱いにはしない。
+
 ### M6: 堅牢化とベータ — `feat/m6-hardening`
 
 作業:

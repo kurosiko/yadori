@@ -12,7 +12,8 @@ jobs:
         with:
           persist-credentials: false
       - run: rustup show
-      - run: cargo build --locked --release --target wasm32-wasip2 -p hello
+      - run: cargo build --locked --release --target wasm32-wasip2 -p hello -p modile
       - name: Check component header
         run: |
           printf '\0asm\015\0\001\0' | cmp -n 8 - target/wasm32-wasip2/release/hello.wasm
+          printf '\0asm\015\0\001\0' | cmp -n 8 - target/wasm32-wasip2/release/modile.wasm
