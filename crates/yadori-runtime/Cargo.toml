@@ -3,3 +3,25 @@ name = "yadori-runtime"
 version.workspace = true
 edition.workspace = true
 publish.workspace = true
+
+[dependencies]
+bytes = "1"
+hex = "0.4"
+hickory-resolver = "0.26"
+http = "1"
+http-body-util = "0.1"
+reqwest = { version = "0.13", default-features = false, features = ["rustls", "http2", "charset"] }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "sync", "time", "macros"] }
+tracing = "0.1"
+wasmtime = { version = "52", default-features = false, features = ["async", "component-model", "cranelift", "pulley", "runtime", "std", "backtrace"] }
+wasmtime-wasi = { version = "52", default-features = false, features = ["p2"] }
+wasmtime-wasi-http = { version = "52", default-features = false, features = ["p2"] }
+yadori-manifest = { path = "../yadori-manifest" }
+zeroize = "1"
+
+[dev-dependencies]
+tempfile = "3"

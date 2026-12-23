@@ -798,15 +798,15 @@ flowchart LR
 
 作業:
 
-- [ ] `wit/yadori-plugin` v0.1.0 と `sdk/rust/yadori-plugin-sdk`(`#[yadori::tool]` マクロ)
-- [ ] `yadori-manifest`(型、JSON Schema、検証ルール §7.1)
-- [ ] `yadori-package`(zip の安全性、署名と検証、TOFU)
-- [ ] `yadori-runtime`(Engine、事前コンパイルとキャッシュ、Linker の能力制御、静的な import 検査、制限、Egress Guard)
-- [ ] `yadori-policy`(§7.4 の全規則。表駆動テスト 50 ケース以上)
-- [ ] `yadori-store`(マイグレーション、KV、監査ログ、封印済み秘密情報)
-- [ ] `yadori-mcp`(ツールの集約、`tools/call`、`isError` への変換、キャンセル、progress)、stdio / HTTP transport
-- [ ] `yadori-core`(ファサード、`Platform` trait)、`yadori-hostd`、`yadori-cli`
-- [ ] `plugins/hello`、`plugins/echo-http`、`plugins/testing/evil-*`(M6 で完成させるスイートのうち、ランタイムに関わるものを先に作る)
+- [x] `wit/yadori-plugin` v0.1.0 と `sdk/rust/yadori-plugin-sdk`(`export_plugin!` マクロ、Rust `wasm32-wasip2` 向け `wasi:cli/*` 空スタブ対応は [ADR-0007](adr/0007-wasip2-std-cli-stubs.md))
+- [x] `yadori-manifest`(型、JSON Schema、検証ルール §7.1)
+- [x] `yadori-package`(zip の安全性、署名と検証、TOFU)
+- [x] `yadori-runtime`(Engine、事前コンパイルとキャッシュ、Linker の能力制御、静的な import 検査、制限、Egress Guard)
+- [x] `yadori-policy`(§7.4 の全規則。表駆動テスト 49 ケース + 境界検査 11 ケース + proptest 3 件)
+- [x] `yadori-store`(マイグレーション、KV、監査ログ、封印済み秘密情報)
+- [x] `yadori-mcp`(ツールの集約、`tools/call`、`isError` への変換、キャンセル、progress)、stdio / HTTP transport
+- [x] `yadori-core`(ファサード、`Platform` trait)、`yadori-hostd`、`yadori-cli`
+- [x] `plugins/hello`、`plugins/echo-http`、`plugins/testing/evil-*`(M6 で完成させるスイートのうち、ランタイムに関わるものを先に作る)
 
 受け入れ条件:
 
