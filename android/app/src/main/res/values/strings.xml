@@ -1,3 +1,78 @@
 <resources>
+    <string name="app_name">Yadori</string>
     <string name="bridge_ready">Yadori · UniFFI OK</string>
+
+    <string name="tab_home">Home</string>
+    <string name="tab_plugins">Plugins</string>
+    <string name="tab_connections">Connections</string>
+    <string name="tab_security">Security</string>
+    <string name="tab_logs">Logs</string>
+
+    <string name="status_running">Running</string>
+    <string name="status_stopped">Stopped</string>
+    <string name="status_tunnel">Tunnel: %1$s</string>
+    <string name="status_mode">Engine: %1$s</string>
+    <string name="status_plugins_tools">%1$d plugins · %2$d tools</string>
+    <string name="status_fgs_usage">Daily foreground runtime: %1$s / 6h</string>
+    <string name="warning_fgs_quota">Foreground service runtime exceeded 5 hours today. Android may stop background execution at 6 hours.</string>
+    <string name="force_stop_guidance_title">Background wake note</string>
+    <string name="force_stop_guidance_body">If you force-stop Yadori in Android settings, FCM wake messages cannot reach the app until you open it again.</string>
+
+    <string name="action_connect">Connect</string>
+    <string name="action_disconnect">Disconnect</string>
+    <string name="action_add_connection">Add connection</string>
+    <string name="action_create_profile">Create profile</string>
+    <string name="action_copy_url">Copy URL</string>
+    <string name="action_share_url">Share</string>
+    <string name="action_show_qr">QR code</string>
+    <string name="action_revoke">Revoke</string>
+    <string name="action_approve">Approve</string>
+    <string name="action_deny">Deny</string>
+    <string name="action_allow_once">Allow once</string>
+    <string name="action_allow_hour">Allow 1h</string>
+    <string name="action_close">Close</string>
+    <string name="action_cancel">Cancel</string>
+    <string name="action_save">Save</string>
+    <string name="action_dev_menu">Developer menu</string>
+    <string name="action_simulate_wake">Simulate wake</string>
+    <string name="action_dump_status">Dump core status</string>
+
+    <string name="section_recent_activity">Recent activity</string>
+    <string name="section_profiles">Profiles</string>
+    <string name="section_grants">Connected clients</string>
+    <string name="section_pending_consents">Pending authorization requests</string>
+    <string name="no_recent_activity">No tool calls recorded yet.</string>
+    <string name="no_grants">No active client grants.</string>
+    <string name="no_relay_url">Configure a relay URL in Developer menu or Settings to generate endpoint URLs.</string>
+    <string name="placeholder_m4">Full management UI arrives in M4.</string>
+
+    <string name="consent_title">Authorize AI client</string>
+    <string name="consent_code_hint">Verify this 2-digit code matches your browser:</string>
+    <string name="consent_client">Client: %1$s</string>
+    <string name="consent_redirect">Redirect host: %1$s</string>
+    <string name="consent_profile">Profile: %1$s</string>
+    <string name="consent_scopes">Scopes: %1$s</string>
+    <string name="consent_none">No pending authorization request.</string>
+
+    <string name="notif_channel_tunnel">Background tunnel</string>
+    <string name="notif_channel_approvals">Tool approvals</string>
+    <string name="notif_channel_consents">Client authorization</string>
+    <string name="notif_channel_plugins">Plugin notifications</string>
+    <string name="notif_tunnel_title">Yadori relay tunnel</string>
+    <string name="notif_tunnel_waiting">Waiting for MCP requests</string>
+    <string name="notif_tunnel_running">Executing %1$s</string>
+    <string name="notif_consent_title">Authorization requested (%1$s)</string>
+    <string name="notif_consent_body">%1$s requested access to profile %2$s</string>
+    <string name="notif_approval_title">Approve %1$s.%2$s</string>
+    <string name="notif_approval_body">Client %1$s requested tool execution</string>
+
+    <string name="dev_menu_title">Developer menu</string>
+    <string name="dev_relay_url_label">Relay URL override</string>
+    <string name="dev_pulley_label">Use Pulley interpreter (restart to apply)</string>
+    <string name="dev_record_frames_label">Record tunnel frames (redacted bodies)</string>
+    <string name="url_copied">Endpoint URL copied</string>
+    <string name="profile_slug_label">Slug (a-z, 0-9, -)</string>
+    <string name="profile_name_label">Display name</string>
+    <string name="grant_revoked_label">Revoked</string>
+    <string name="grant_active_label">Active</string>
 </resources>

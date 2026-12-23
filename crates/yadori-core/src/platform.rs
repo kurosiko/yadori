@@ -139,6 +139,50 @@ pub struct PluginInfo {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PluginSecretInfo {
+    pub key: String,
+    pub label: String,
+    pub required: bool,
+    pub configured: bool,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PluginToolInfo {
+    pub name: String,
+    pub title: Option<String>,
+    pub description: Option<String>,
+    pub read_only_hint: bool,
+    pub destructive_hint: bool,
+    pub idempotent_hint: bool,
+    pub open_world_hint: bool,
+    pub default_policy: String,
+    pub effective_default_policy: String,
+    pub global_policy: Option<String>,
+    pub global_until_ts: Option<i64>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub struct PluginDetail {
+    pub id: String,
+    pub version: String,
+    pub name: String,
+    pub description: String,
+    pub enabled: bool,
+    pub publisher_key: String,
+    pub wasm_sha256: String,
+    pub config_schema_json: Option<String>,
+    pub config_json: String,
+    pub declared_network_hosts: Vec<String>,
+    pub approved_network: bool,
+    pub requests_storage: bool,
+    pub approved_storage: bool,
+    pub requests_notifications: bool,
+    pub approved_notifications: bool,
+    pub secrets: Vec<PluginSecretInfo>,
+    pub tools: Vec<PluginToolInfo>,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
 pub struct ProfileInfo {
     pub id: String,
     pub slug: String,

@@ -6,6 +6,7 @@
 *.cwasm
 *.yadori
 !plugins/testing/fixtures/**/*.yadori
+!android/app/src/main/assets/plugins/hello.yadori
 
 # Node / Cloudflare
 node_modules/

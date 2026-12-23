@@ -1,0 +1,78 @@
+<resources>
+    <string name="app_name">Yadori</string>
+    <string name="bridge_ready">Yadori · UniFFI OK</string>
+
+    <string name="tab_home">ホーム</string>
+    <string name="tab_plugins">プラグイン</string>
+    <string name="tab_connections">接続</string>
+    <string name="tab_security">セキュリティ</string>
+    <string name="tab_logs">ログ</string>
+
+    <string name="status_running">稼働中</string>
+    <string name="status_stopped">停止中</string>
+    <string name="status_tunnel">トンネル: %1$s</string>
+    <string name="status_mode">実行エンジン: %1$s</string>
+    <string name="status_plugins_tools">プラグイン %1$d 個 · ツール %2$d 個</string>
+    <string name="status_fgs_usage">本日のフォアグラウンド累計: %1$s / 6時間</string>
+    <string name="warning_fgs_quota">本日のフォアグラウンド稼働時間が 5 時間を超えました。6 時間で Android により停止される可能性があります。</string>
+    <string name="force_stop_guidance_title">バックグラウンド起動の注意</string>
+    <string name="force_stop_guidance_body">Android 設定で Yadori を強制停止すると、次にアプリを開くまで FCM による起動メッセージを受信できません。</string>
+
+    <string name="action_connect">接続</string>
+    <string name="action_disconnect">切断</string>
+    <string name="action_add_connection">接続を追加</string>
+    <string name="action_create_profile">プロファイル作成</string>
+    <string name="action_copy_url">URL をコピー</string>
+    <string name="action_share_url">共有</string>
+    <string name="action_show_qr">QR コード</string>
+    <string name="action_revoke">失効</string>
+    <string name="action_approve">許可</string>
+    <string name="action_deny">拒否</string>
+    <string name="action_allow_once">今回だけ許可</string>
+    <string name="action_allow_hour">1時間許可</string>
+    <string name="action_close">閉じる</string>
+    <string name="action_cancel">キャンセル</string>
+    <string name="action_save">保存</string>
+    <string name="action_dev_menu">開発者メニュー</string>
+    <string name="action_simulate_wake">Wake 疑似発火</string>
+    <string name="action_dump_status">コア状態を表示</string>
+
+    <string name="section_recent_activity">直近の実行</string>
+    <string name="section_profiles">プロファイル</string>
+    <string name="section_grants">接続中のクライアント</string>
+    <string name="section_pending_consents">承認待ちの接続要求</string>
+    <string name="no_recent_activity">まだツール実行の記録はありません。</string>
+    <string name="no_grants">有効なグラントはありません。</string>
+    <string name="no_relay_url">接続 URL を生成するには、開発者メニューまたは設定でリレー URL を指定してください。</string>
+    <string name="placeholder_m4">詳細な管理画面は M4 で実装予定です。</string>
+
+    <string name="consent_title">AI クライアントの接続確認</string>
+    <string name="consent_code_hint">ブラウザーに表示された 2 桁の番号と一致することを確認してください:</string>
+    <string name="consent_client">クライアント: %1$s</string>
+    <string name="consent_redirect">リダイレクト先: %1$s</string>
+    <string name="consent_profile">プロファイル: %1$s</string>
+    <string name="consent_scopes">スコープ: %1$s</string>
+    <string name="consent_none">承認待ちの接続要求はありません。</string>
+
+    <string name="notif_channel_tunnel">バックグラウンドトンネル</string>
+    <string name="notif_channel_approvals">ツール承認</string>
+    <string name="notif_channel_consents">クライアント認可</string>
+    <string name="notif_channel_plugins">プラグイン通知</string>
+    <string name="notif_tunnel_title">Yadori リレートンネル</string>
+    <string name="notif_tunnel_waiting">MCP 要求を待機中</string>
+    <string name="notif_tunnel_running">%1$s を実行中</string>
+    <string name="notif_consent_title">接続の確認要求 (%1$s)</string>
+    <string name="notif_consent_body">%1$s がプロファイル %2$s への接続を要求しています</string>
+    <string name="notif_approval_title">%1$s.%2$s の承認</string>
+    <string name="notif_approval_body">クライアント %1$s がツール実行を要求しています</string>
+
+    <string name="dev_menu_title">開発者メニュー</string>
+    <string name="dev_relay_url_label">リレー URL の上書き</string>
+    <string name="dev_pulley_label">Pulley インタプリタを使用（再起動後に反映）</string>
+    <string name="dev_record_frames_label">フレームを記録（本文はハッシュ化）</string>
+    <string name="url_copied">接続 URL をコピーしました</string>
+    <string name="profile_slug_label">スラッグ (a-z, 0-9, -)</string>
+    <string name="profile_name_label">表示名</string>
+    <string name="grant_revoked_label">失効済み</string>
+    <string name="grant_active_label">有効</string>
+</resources>

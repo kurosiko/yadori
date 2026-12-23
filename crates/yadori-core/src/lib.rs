@@ -38,8 +38,8 @@ use zeroize::Zeroizing;
 
 pub use platform::{
     ApprovalDecision, ApprovalRequest, ConsentRequest, CoreConfig, CoreEvent, CoreStatus,
-    GrantInfo, InstallPreview, PermissionDecisions, Platform, PluginInfo, PolicyScope, ProfileInfo,
-    UserNotification,
+    GrantInfo, InstallPreview, PermissionDecisions, Platform, PluginDetail, PluginInfo,
+    PluginSecretInfo, PluginToolInfo, PolicyScope, ProfileInfo, UserNotification,
 };
 
 pub const DEFAULT_PROFILE_ID: &str = "default";
@@ -603,6 +603,159 @@ impl YadoriCore {
             _ => "*".to_string(),
         };
         let _ = self.shared.list_changed_tx.send(target);
+        Ok(())
+    }
+
+    pub fn delete_tool_policy(
+        &self,
+        scope: PolicyScope,
+        plugin_id: &str,
+        tool: &str,
+    ) -> Result<(), CoreError> {
+        self.shared
+            .store
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .delete_tool_policy(&scope.to_db_key(), plugin_id, tool)?;
+        let target = match scope {
+            PolicyScope::Profile(slug) => slug,
+            _ => "*".to_string(),
+        };
+        let _ = self.shared.list_changed_tx.send(target);
+        Ok(())
+    }
+
+    pub fn list_tool_policies(&self) -> Result<Vec<ToolPolicyRecord>, CoreError> {
+        Ok(self
+            .shared
+            .store
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .list_tool_policies()?)
+    }
+
+    pub fn get_plugin_detail(&self, id: &str) -> Result<PluginDetail, CoreError> {
+        let store = self.shared.store.lock().unwrap_or_else(|e| e.into_inner());
+        let rec = store
+            .get_plugin(id)?
+            .ok_or_else(|| CoreError::NotFound(format!("plugin '{id}'")))?;
+        let manifest = Manifest::from_json_str(&rec.manifest_json)?;
+        let perms: BTreeMap<String, bool> =
+            store.list_plugin_permissions(id)?.into_iter().collect();
+        let configured_secrets: BTreeSet<String> =
+            store.secret_list_keys(id)?.into_iter().collect();
+        let config_json = store
+            .get_plugin_config(id)?
+            .unwrap_or_else(|| "{}".to_string());
+        let policies: BTreeMap<String, ToolPolicyRecord> = store
+            .list_tool_policies()?
+            .into_iter()
+            .filter(|tp| tp.scope == "global" && tp.plugin_id == id)
+            .map(|tp| (tp.tool.clone(), tp))
+            .collect();
+        drop(store);
+
+        let secrets = manifest
+            .secrets
+            .iter()
+            .map(|s| PluginSecretInfo {
+                key: s.key.clone(),
+                label: s.label.clone(),
+                required: s.required,
+                configured: configured_secrets.contains(&s.key),
+            })
+            .collect();
+
+        let policy_str = |p: DefaultPolicy| match p {
+            DefaultPolicy::Allow => "allow",
+            DefaultPolicy::Ask => "ask",
+            DefaultPolicy::Deny => "deny",
+        };
+        let tools = manifest
+            .tools
+            .iter()
+            .map(|t| {
+                let effective = manifest
+                    .effective_default_policy(&t.name)
+                    .unwrap_or(DefaultPolicy::Ask);
+                let global = policies.get(&t.name);
+                PluginToolInfo {
+                    name: t.name.clone(),
+                    title: t.title.clone(),
+                    description: t.description.clone(),
+                    read_only_hint: t.annotations.read_only_hint,
+                    destructive_hint: t.annotations.destructive_hint,
+                    idempotent_hint: t.annotations.idempotent_hint,
+                    open_world_hint: t.annotations.open_world_hint,
+                    default_policy: policy_str(t.default_policy).to_string(),
+                    effective_default_policy: policy_str(effective).to_string(),
+                    global_policy: global.map(|g| g.policy.clone()),
+                    global_until_ts: global.and_then(|g| g.until_ts),
+                }
+            })
+            .collect();
+
+        Ok(PluginDetail {
+            id: rec.id,
+            version: rec.version,
+            name: rec.name,
+            description: manifest.description,
+            enabled: rec.enabled,
+            publisher_key: rec.publisher_key,
+            wasm_sha256: rec.wasm_sha256,
+            config_schema_json: manifest
+                .config_schema
+                .as_ref()
+                .and_then(|v| serde_json::to_string(v).ok()),
+            config_json,
+            declared_network_hosts: manifest
+                .permissions
+                .network
+                .iter()
+                .map(|n| n.host.clone())
+                .collect(),
+            approved_network: *perms.get("network").unwrap_or(&false),
+            requests_storage: manifest.permissions.storage.is_some(),
+            approved_storage: *perms.get("storage").unwrap_or(&false),
+            requests_notifications: manifest.permissions.notifications,
+            approved_notifications: *perms.get("notifications").unwrap_or(&false),
+            secrets,
+            tools,
+        })
+    }
+
+    pub fn delete_profile(&self, id: &str) -> Result<(), CoreError> {
+        if id == DEFAULT_PROFILE_ID || id == DEFAULT_PROFILE_SLUG {
+            return Err(CoreError::Invalid(
+                "cannot delete the default profile".into(),
+            ));
+        }
+        self.shared
+            .store
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .delete_profile(id)?;
+        let _ = self.shared.list_changed_tx.send("*".to_string());
+        Ok(())
+    }
+
+    pub async fn on_push(
+        self: &Arc<Self>,
+        data: std::collections::HashMap<String, String>,
+    ) -> Result<(), CoreError> {
+        if data.get("t").map(String::as_str) != Some("wake") {
+            return Ok(());
+        }
+        let Some(relay) = self.relay_url() else {
+            return Err(CoreError::Invalid(
+                "cannot handle wake push: no relay URL registered".into(),
+            ));
+        };
+        if self.active_tunnel_sender().is_some() {
+            self.trigger_reconnect();
+        } else {
+            let _ = self.connect_tunnel(&relay).await?;
+        }
         Ok(())
     }
 
