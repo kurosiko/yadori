@@ -4,22 +4,27 @@
 
 Android にアプリを 1 つ入れるだけで、ChatGPT や Claude などの AI から HTTPS + OAuth で接続できる、自分専用の MCP 環境が手に入る。機能は WASM プラグインで追加でき、プラグインごと・ツールごと・接続ごとに権限を制御できる。認証情報とデータは端末から出さない。
 
-**状態: M0 基盤と技術検証を実施中**。
+**状態: M0〜M6 の非 ADB 範囲を実装済み**。実機 / 長期計測 / 外部クライアント実画面の未実施項目は [docs/verification/deferred.md](docs/verification/deferred.md) に明記している。
 
 ## ドキュメント
 
 | 文書 | 内容 |
 |---|---|
+| [docs/user-guide.md](docs/user-guide.md) | ユーザー向けガイド（セットアップ、OAuth 同意、権限、常駐モード、セルフホスト） |
+| [docs/plugin-dev-guide.md](docs/plugin-dev-guide.md) | プラグイン開発ガイド（CLI、`manifest.json`、WIT、Egress Guard） |
+| [docs/security/threat-model.md](docs/security/threat-model.md) | STRIDE 脅威モデルとセキュリティ自己レビュー |
+| [docs/compat-matrix.md](docs/compat-matrix.md) | MCP クライアント互換性表 |
+| [docs/verification/](docs/verification/) | マイルストーンごとの検証記録と保留項目 |
 | [docs/00-concept-review.md](docs/00-concept-review.md) | 構想のレビュー、修正点、決定事項 |
 | [docs/01-implementation-plan.md](docs/01-implementation-plan.md) | 実装計画書(機能、アーキテクチャ、技術スタック、詳細設計、マイルストーン) |
 | [docs/02-testing-and-debugging.md](docs/02-testing-and-debugging.md) | テストとデバッグの計画、症状別の手順 |
 | [docs/03-git-workflow.md](docs/03-git-workflow.md) | ブランチ運用、コミット規約、Definition of Done |
-| [docs/adr/](docs/adr/) | 設計判断の記録 |
+| [docs/adr/](docs/adr/) | 設計判断の記録 (ADR-0001〜0008) |
 
-## 構成(予定)
+## 構成
 
 ```
-AI クライアント ─HTTPS/MCP/OAuth─ Relay (Cloudflare Workers + DO) ─WebSocket (端末から発信)─ Android
+AI クライアント ─HTTPS/MCP/OAuth─ Relay (Cloudflare Workers + DO) ─WebSocket (端末から発信)─ Android / hostd
                                         └─ FCM で端末を起こす ─┘        └ Rust コア + Wasmtime + プラグイン
 ```
 
@@ -35,29 +40,26 @@ AI クライアント ─HTTPS/MCP/OAuth─ Relay (Cloudflare Workers + DO) ─W
 | M5 | Modile 移植 | `feat/m5-modile-plugin` |
 | M6 | 堅牢化とベータ | `feat/m6-hardening` |
 
-## M0 の動作確認
+## 動作確認
 
 `mise install` で Rust、Node、Java を用意する。作業ディレクトリはリポジトリのルートとする。
 
 ```bash
 cargo fmt --all --check
-cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
-cargo test --locked --workspace
-cargo install cargo-deny --locked
 cargo deny check
-cargo build --locked --release --target wasm32-wasip2 -p hello
-(cd relay && npm ci && npm run typecheck && npm test)
+cargo clippy --locked --workspace --all-targets --all-features -- -D warnings
+cargo build --locked --release --target wasm32-wasip2 -p hello -p modile
+cargo test --locked --workspace
+(cd relay && npm ci && npm run typecheck && npm test && npm audit --audit-level=high)
+./scripts/e2e.sh
 ```
 
-Android は SDK のルートを `ANDROID_HOME` に設定し、Command-line Tools の `sdkmanager` を PATH に追加する。
+Android ビルド・検査（SDK ルートを `ANDROID_HOME`、NDK を `ANDROID_NDK_HOME` に設定）:
 
 ```bash
-sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;30.0.16248370'
-cargo install cargo-ndk --version 4.1.2 --locked
-export ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370"
 ./scripts/build-android-libs.sh --debug
-(cd android && ./gradlew assembleDebug lint testGithubDebugUnitTest testPlayDebugUnitTest :core-bridge:testDebugUnitTest)
+(cd android && ./gradlew assembleDebug lint testGithubDebugUnitTest testPlayDebugUnitTest :core-bridge:testDebugUnitTest compileGithubDebugAndroidTestKotlin)
 ./scripts/check-debug-apks.sh
 ```
 
-Rust 側を変更したら Gradle の前にライブラリ生成を再実行する。起動時に Kotlin から UniFFI の初期化が通ると「Yadori · UniFFI OK」と表示する。リレーは未定義の経路に 404 を返す段階で、MCP 接続とプラグイン実行は未実装。
+セルフホストリレーの構築手順は [relay/README.md](relay/README.md)、Modile プラグインは [plugins/modile/README.md](plugins/modile/README.md) を参照。

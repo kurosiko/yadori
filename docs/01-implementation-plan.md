@@ -900,18 +900,21 @@ flowchart LR
 
 作業:
 
-- [ ] 悪意あるプラグインのテストスイートを完成させる([02-testing-and-debugging.md](02-testing-and-debugging.md) §2.2 の一覧)
-- [ ] 脅威モデル(STRIDE)の文書化とセルフレビュー。`cargo-deny` / `cargo-audit` / `npm audit` / Android lint の security ルール
-- [ ] 常駐モード(F-24)
+- [x] 悪意あるプラグインのテストスイートを完成させる([02-testing-and-debugging.md](02-testing-and-debugging.md) §2.2 の一覧)
+- [x] 脅威モデル(STRIDE)の文書化とセルフレビュー。`cargo-deny` / `cargo-audit` / `npm audit` / Android lint の security ルール
+- [x] 常駐モード(F-24)
 - [ ] 24 時間のソークテスト(Wake 100 回、成功率 99% 以上)、Battery Historian による計測
-- [ ] クライアント互換性の表を更新する
-- [ ] リリースの自動化(タグ → 署名済み APK と SHA256SUMS → GitHub Releases、リレーを production にデプロイ)
-- [ ] ユーザー向けドキュメント(セットアップ、権限、セルフホスト)とプラグイン開発ガイド
+- [x] クライアント互換性の表を更新する
+- [x] リリースの自動化(タグ → 署名済み APK と SHA256SUMS → GitHub Releases、リレーを production にデプロイ)
+- [x] ユーザー向けドキュメント(セットアップ、権限、セルフホスト)とプラグイン開発ガイド
 
 受け入れ条件:
 
 - §1.3 の成功指標をすべて満たす(満たせない項目は理由と対策を記録)
 - `v0.1.0-beta.1` のタグを打ち、GitHub Releases に公開する
+
+> [!NOTE]
+> 2026-12-23、M6 の非 ADB 範囲（悪意あるプラグインスイート完結、STRIDE 脅威モデルと依存関係/Lint スキャン、常駐モード F-24、`contract.yml`/`e2e.yml`/`release.yml`、ユーザー／プラグイン開発者ドキュメント、互換性表更新）は [docs/verification/m6.md](verification/m6.md) に記録。24 時間ソークテスト、Battery Historian 計測、および `v0.1.0-beta.1` タグ打刻・公開は [docs/verification/deferred.md](verification/deferred.md) の `D-M6-*` として保留し、完了扱いにはしない（`cargo-audit` 未導入のため `cargo deny check advisories` で代替）。
 
 ---
 

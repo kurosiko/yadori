@@ -1,0 +1,74 @@
+name: Release
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-android:
+    name: release-android
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: android-actions/setup-android@v3
+      - run: sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;30.0.16248370'
+      - run: rustup target add wasm32-wasip2 aarch64-linux-android x86_64-linux-android
+      - run: cargo install cargo-ndk --version 4.1.2 --locked
+      - name: Build release native libs (preserving symbols)
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/30.0.16248370
+        run: ./scripts/build-android-libs.sh --release --keep-symbols dist/symbols
+      - name: Build release APKs
+        working-directory: android
+        run: ./gradlew --no-daemon assembleGithubRelease assemblePlayRelease
+      - name: Collect artifacts and checksums
+        run: |
+          mkdir -p dist/release
+          cp android/app/build/outputs/apk/github/release/*.apk dist/release/
+          cp android/app/build/outputs/apk/play/release/*.apk dist/release/
+          tar -czf dist/release/yadori-ffi-symbols.tar.gz -C dist/symbols .
+          (cd dist/release && sha256sum * > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yadori-release
+          path: dist/release/
+      - if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "${GITHUB_REF_NAME}" dist/release/* \
+            --title "Yadori ${GITHUB_REF_NAME}" \
+            --generate-notes \
+            --prerelease
+
+  deploy-relay-production:
+    name: release-relay-production
+    needs: build-android
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "24"
+      - run: npm ci
+        working-directory: relay
+      - name: Deploy Cloudflare Workers relay (production)
+        working-directory: relay
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+        run: npx --no-install wrangler deploy --env production
