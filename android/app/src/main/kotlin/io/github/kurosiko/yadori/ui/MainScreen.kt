@@ -32,6 +32,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
 import io.github.kurosiko.yadori.R
 import io.github.kurosiko.yadori.core.AppContainer
@@ -51,6 +52,7 @@ fun MainScreen(
     viewModel: YadoriViewModel,
 ) {
     val context = LocalContext.current
+    val resources = LocalResources.current
     val scope = rememberCoroutineScope()
     val snackbarHostState = remember { SnackbarHostState() }
     val state by viewModel.state.collectAsState()
@@ -99,7 +101,7 @@ fun MainScreen(
                 viewModel.inspectPackageBytes(bytes)
             }.onFailure { err ->
                 snackbarHostState.showSnackbar(
-                    context.getString(R.string.package_read_failed, err.message ?: err.javaClass.simpleName),
+                    resources.getString(R.string.package_read_failed, err.message ?: err.javaClass.simpleName),
                 )
             }
         }
@@ -124,7 +126,7 @@ fun MainScreen(
                         snackbarHostState.showSnackbar(auditExportedText)
                     }.onFailure { err ->
                         snackbarHostState.showSnackbar(
-                            context.getString(
+                            resources.getString(
                                 R.string.audit_export_failed,
                                 err.message ?: err.javaClass.simpleName,
                             ),
@@ -133,7 +135,7 @@ fun MainScreen(
                 }
                 .onFailure { err ->
                     snackbarHostState.showSnackbar(
-                        context.getString(
+                        resources.getString(
                             R.string.audit_export_failed,
                             err.message ?: err.javaClass.simpleName,
                         ),

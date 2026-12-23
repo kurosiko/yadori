@@ -1,11 +1,15 @@
 package io.github.kurosiko.yadori
 
+import io.github.kurosiko.yadori.core.DebugLogBuffer
 import io.github.kurosiko.yadori.core.NotificationSink
 import io.github.kurosiko.yadori.core.PlatformBridge
 import io.github.kurosiko.yadori.security.KeystoreCrypto
 import kotlinx.coroutines.CoroutineStart
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.test.advanceTimeBy
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
 import org.junit.Assert.assertEquals
@@ -26,9 +30,11 @@ private class FakeCrypto : KeystoreCrypto {
 private class RecordingSink : NotificationSink {
     val plugins = mutableListOf<FfiNotification>()
     val approvals = mutableListOf<FfiApprovalRequest>()
+    val cancelledApprovals = mutableListOf<String>()
     val consents = mutableListOf<FfiConsentRequest>()
     override fun showPluginNotification(notification: FfiNotification) { plugins.add(notification) }
     override fun showApprovalNotification(req: FfiApprovalRequest) { approvals.add(req) }
+    override fun cancelApprovalNotification(approvalId: String) { cancelledApprovals.add(approvalId) }
     override fun showConsentNotification(req: FfiConsentRequest) { consents.add(req) }
 }
 
@@ -36,7 +42,8 @@ class PlatformBridgeTest {
     @Test
     fun delegatesCryptoNotificationsAndFlows() = runTest {
         val sink = RecordingSink()
-        val bridge = PlatformBridge(FakeCrypto(), sink)
+        val debugLog = DebugLogBuffer()
+        val bridge = PlatformBridge(FakeCrypto(), sink, debugLog = debugLog)
 
         assertEquals(65, bridge.devicePublicKey().size)
         assertArrayEquals(byteArrayOf(3, 2, 1), bridge.sign(byteArrayOf(1, 2, 3)))
@@ -48,6 +55,7 @@ class PlatformBridgeTest {
         assertEquals(1, sink.approvals.size)
         bridge.clearPendingApproval("a1")
         assertTrue(bridge.pendingApprovals.value.isEmpty())
+        assertEquals(listOf("a1"), sink.cancelledApprovals)
 
         val consent = FfiConsentRequest("cs1", "cid", "Client", "example.com", "default", listOf("tools:read"), "42", 100L)
         bridge.requestConsent(consent)
@@ -61,5 +69,22 @@ class PlatformBridgeTest {
         bridge.onEvent(FfiCoreEvent.Started)
         job.join()
         assertEquals(FfiCoreEvent.Started, received)
+        assertTrue(debugLog.entries.value.isNotEmpty())
+    }
+
+    @OptIn(ExperimentalCoroutinesApi::class)
+    @Test
+    fun autoCancelsApprovalNotificationOnTimeout() = runTest {
+        val sink = RecordingSink()
+        val bridge = PlatformBridge(FakeCrypto(), sink, scope = this)
+
+        val approval = FfiApprovalRequest("a-timeout", "r2", "c1", "default", "modile", "submit", "ask", 2u)
+        bridge.requestApproval(approval)
+        assertEquals(1, bridge.pendingApprovals.value.size)
+
+        advanceTimeBy(2_001L)
+        runCurrent()
+        assertTrue(bridge.pendingApprovals.value.isEmpty())
+        assertEquals(listOf("a-timeout"), sink.cancelledApprovals)
     }
 }
