@@ -86,6 +86,22 @@ where
     Ok(sign_device_jwt(&claims, signer)?)
 }
 
+fn build_http_client() -> Result<reqwest::Client, TunnelError> {
+    let provider = std::sync::Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let mut roots = rustls::RootCertStore::empty();
+    roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    let mut tls = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .map_err(|e| TunnelError::Http(e.to_string()))?
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    tls.alpn_protocols = vec![b"http/1.1".to_vec()];
+    reqwest::Client::builder()
+        .tls_backend_preconfigured(tls)
+        .build()
+        .map_err(|e| TunnelError::Http(e.to_string()))
+}
+
 /// Registers a device with the relay via `POST /v1/devices` and returns its `device_id`.
 pub async fn register_device(
     relay_url: &str,
@@ -96,7 +112,7 @@ pub async fn register_device(
     let origin = relay_origin(relay_url)?;
     let endpoint = format!("{origin}/v1/devices");
     let public_key = sec1_to_ec_jwk(public_key_sec1)?;
-    let client = reqwest::Client::new();
+    let client = build_http_client()?;
     let res = client
         .post(&endpoint)
         .json(&RegisterDeviceRequest {
@@ -134,7 +150,7 @@ where
     let origin = relay_origin(relay_url)?;
     let jwt = build_device_jwt(device_id, relay_url, now_secs, signer)?;
     let endpoint = format!("{origin}/v1/devices/{device_id}/push");
-    let client = reqwest::Client::new();
+    let client = build_http_client()?;
     let res = client
         .put(&endpoint)
         .bearer_auth(jwt)

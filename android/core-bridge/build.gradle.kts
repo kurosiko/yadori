@@ -4,7 +4,10 @@ android {
     namespace = "io.github.kurosiko.yadori.bridge"
     compileSdk = 37
     ndkVersion = libs.versions.ndk.get()
-    defaultConfig { minSdk = 29 }
+    defaultConfig {
+        minSdk = 29
+        consumerProguardFiles("consumer-rules.pro")
+    }
     testOptions { unitTests.isReturnDefaultValues = true }
     sourceSets["main"].kotlin.srcDir("generated/uniffi")
 }
