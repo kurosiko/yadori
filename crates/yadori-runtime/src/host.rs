@@ -112,12 +112,11 @@ impl WasiHttpHooks for EgressHttpHooks {
             let uri = parts.uri;
             let headers = parts.headers;
             // Execute DNS/TLS/HTTP on a Tokio task stack, never on Wasmtime's mmap fiber stack.
-            let resp = tokio::spawn(async move {
-                guard.execute(method, uri, headers, req_bytes).await
-            })
-            .await
-            .map_err(|_| wasmtime_wasi_http::Error::DestinationUnavailable)?
-            .map_err(|e| egress_error_to_wasi_http(&e))?;
+            let resp =
+                tokio::spawn(async move { guard.execute(method, uri, headers, req_bytes).await })
+                    .await
+                    .map_err(|_| wasmtime_wasi_http::Error::DestinationUnavailable)?
+                    .map_err(|e| egress_error_to_wasi_http(&e))?;
 
             let (resp_parts, resp_body): (http::response::Parts, Bytes) = resp.into_parts();
             let wasi_body: WasiBody = Full::new(resp_body)

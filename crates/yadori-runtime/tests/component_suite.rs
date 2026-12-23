@@ -953,8 +953,7 @@ async fn host_callbacks_and_egress_offload_off_wasm_fiber_stack() {
             total: Option<f64>,
             message: Option<&str>,
         ) {
-            self.inner
-                .on_progress(request_id, progress, total, message);
+            self.inner.on_progress(request_id, progress, total, message);
         }
 
         fn on_notify(&self, plugin_id: &str, title: &str, body: &str) -> Result<(), String> {
@@ -984,10 +983,10 @@ async fn host_callbacks_and_egress_offload_off_wasm_fiber_stack() {
         kv_get_tid: Mutex::new(None),
     });
 
-    let dns = Arc::new(
-        StaticDnsResolver::default()
-            .with_entry("allowed.example.com", vec!["93.184.216.34".parse::<IpAddr>().unwrap()]),
-    );
+    let dns = Arc::new(StaticDnsResolver::default().with_entry(
+        "allowed.example.com",
+        vec!["93.184.216.34".parse::<IpAddr>().unwrap()],
+    ));
     let http = Arc::new(MockHttpBackend::new(Arc::new(move |_req| {
         let local = 0u8;
         let local_addr = (&local as *const u8) as usize;
@@ -1080,59 +1079,34 @@ async fn host_callbacks_and_egress_offload_off_wasm_fiber_stack() {
         "kv_get must run on spawn_blocking thread, not Wasmtime fiber thread"
     );
 
-    // Verify get_config runs off the calling Wasmtime fiber thread (via modile)
-    let workspace_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
-        .parent()
-        .unwrap()
-        .parent()
-        .unwrap()
-        .to_path_buf();
-    let modile_wasm_path = workspace_root
-        .join("target")
-        .join("wasm-plugins")
-        .join("wasm32-wasip2")
-        .join("release")
-        .join("modile.wasm");
-    if !modile_wasm_path.exists() {
-        let status = Command::new("cargo")
-            .current_dir(&workspace_root)
-            .args([
-                "build",
-                "--release",
-                "--target",
-                "wasm32-wasip2",
-                "--target-dir",
-            ])
-            .arg(workspace_root.join("target").join("wasm-plugins"))
-            .args(["-p", "modile"])
-            .status()
-            .expect("failed to build modile wasm");
-        assert!(status.success(), "modile wasm build failed");
-    }
-    let modile_wasm = std::fs::read(&modile_wasm_path).unwrap();
-    let modile_manifest_json = include_str!("../../../plugins/modile/manifest.json");
-    let modile_manifest = Manifest::from_json_str(modile_manifest_json).unwrap();
+    // Verify get_config AND egress HTTP run off the Wasmtime fiber stack (via echo-http)
+    let mut echo_manifest =
+        Manifest::from_json_str(include_str!("../../../plugins/echo-http/manifest.json")).unwrap();
+    echo_manifest.permissions.network = vec![NetworkRule {
+        host: "allowed.example.com".into(),
+        schemes: vec!["https".into()],
+        ports: vec![443],
+    }];
     rt.load_plugin(
-        modile_manifest,
-        &modile_wasm,
+        echo_manifest,
+        &load_wasm("echo-http"),
         ApprovedCapabilities {
             network: true,
-            storage: true,
+            storage: false,
             notifications: false,
         },
     )
     .await
     .unwrap();
-    let _ = rt
-        .call_tool(
-            "modile",
-            "get_site_info",
-            "{}",
-            test_ctx("offload-config"),
-            CancelHandle::new(),
-        )
-        .await
-        .unwrap();
+    rt.call_tool(
+        "echo_http",
+        "fetch",
+        r#"{"url":"https://allowed.example.com/ok"}"#,
+        test_ctx("offload-config-http"),
+        CancelHandle::new(),
+    )
+    .await
+    .unwrap();
     let config_tid = cb
         .get_config_tid
         .lock()
@@ -1142,33 +1116,6 @@ async fn host_callbacks_and_egress_offload_off_wasm_fiber_stack() {
         config_tid, caller_tid,
         "get_config must run on spawn_blocking thread, not Wasmtime fiber thread"
     );
-
-    // Verify egress HTTP execution runs on the OS thread stack (via tokio::spawn), not mmap fiber stack
-    let mut egress_manifest = test_manifest("evil_egress", "probe");
-    egress_manifest.permissions.network = vec![NetworkRule {
-        host: "allowed.example.com".into(),
-        schemes: vec!["https".into()],
-        ports: vec![443],
-    }];
-    rt.load_plugin(
-        egress_manifest,
-        &load_wasm("evil-egress"),
-        ApprovedCapabilities {
-            network: true,
-            ..Default::default()
-        },
-    )
-    .await
-    .unwrap();
-    rt.call_tool(
-        "evil_egress",
-        "probe",
-        r#"{"url":"https://allowed.example.com/ok"}"#,
-        test_ctx("offload-http"),
-        CancelHandle::new(),
-    )
-    .await
-    .unwrap();
     let http_stack_addr = observed_http_stack
         .lock()
         .unwrap()
