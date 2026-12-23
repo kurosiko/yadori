@@ -5,6 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use bytes::Bytes;
+#[cfg(not(target_os = "android"))]
 use hickory_resolver::TokioResolver;
 use http::{HeaderMap, Method, Response, StatusCode, Uri};
 use reqwest::redirect::Policy;
@@ -52,28 +53,56 @@ pub trait DnsResolver: Send + Sync {
 }
 
 pub struct HickoryDnsResolver {
+    #[cfg(not(target_os = "android"))]
     resolver: TokioResolver,
 }
 
 impl HickoryDnsResolver {
     pub fn new() -> Result<Self, String> {
-        let resolver = TokioResolver::builder_tokio()
-            .map_err(|e| format!("failed to initialize DNS resolver: {e}"))?
-            .build()
-            .map_err(|e| format!("failed to build DNS resolver: {e}"))?;
-        Ok(Self { resolver })
+        #[cfg(not(target_os = "android"))]
+        {
+            let resolver = TokioResolver::builder_tokio()
+                .map_err(|e| format!("failed to initialize DNS resolver: {e}"))?
+                .build()
+                .map_err(|e| format!("failed to build DNS resolver: {e}"))?;
+            Ok(Self { resolver })
+        }
+        #[cfg(target_os = "android")]
+        {
+            Ok(Self {})
+        }
     }
 }
 
 impl DnsResolver for HickoryDnsResolver {
     fn resolve<'a>(&'a self, host: &'a str) -> BoxFuture<'a, Result<Vec<IpAddr>, String>> {
         Box::pin(async move {
-            let lookup = self
-                .resolver
-                .lookup_ip(host)
-                .await
-                .map_err(|e| e.to_string())?;
-            Ok(lookup.iter().collect())
+            #[cfg(not(target_os = "android"))]
+            {
+                let lookup = self
+                    .resolver
+                    .lookup_ip(host)
+                    .await
+                    .map_err(|e| e.to_string())?;
+                Ok(lookup.iter().collect())
+            }
+            #[cfg(target_os = "android")]
+            {
+                // Avoid `hickory-resolver`'s `ndk_context` requirement on Android while still
+                // routing through bionic/netd so campus/VPN DNS works and EgressGuard checks
+                // and pins every returned IP.
+                let lookup = tokio::net::lookup_host((host, 443))
+                    .await
+                    .map_err(|e| e.to_string())?;
+                let mut ips = Vec::new();
+                for addr in lookup {
+                    let ip = addr.ip();
+                    if !ips.contains(&ip) {
+                        ips.push(ip);
+                    }
+                }
+                Ok(ips)
+            }
         })
     }
 }
@@ -119,6 +148,19 @@ pub trait HttpBackend: Send + Sync {
     ) -> BoxFuture<'a, Result<Response<Bytes>, EgressError>>;
 }
 
+fn build_webpki_rustls_config(alpn: &[&[u8]]) -> rustls::ClientConfig {
+    let provider = Arc::new(rustls::crypto::aws_lc_rs::default_provider());
+    let mut roots = rustls::RootCertStore::empty();
+    roots.extend(webpki_roots::TLS_SERVER_ROOTS.iter().cloned());
+    let mut cfg = rustls::ClientConfig::builder_with_provider(provider)
+        .with_safe_default_protocol_versions()
+        .expect("aws_lc_rs supports default TLS versions")
+        .with_root_certificates(roots)
+        .with_no_client_auth();
+    cfg.alpn_protocols = alpn.iter().map(|p| p.to_vec()).collect();
+    cfg
+}
+
 pub struct ReqwestHttpBackend;
 
 impl HttpBackend for ReqwestHttpBackend {
@@ -129,6 +171,7 @@ impl HttpBackend for ReqwestHttpBackend {
         Box::pin(async move {
             let addr = SocketAddr::new(req.resolved_ip, req.port);
             let client = reqwest::Client::builder()
+                .tls_backend_preconfigured(build_webpki_rustls_config(&[b"h2", b"http/1.1"]))
                 .redirect(Policy::none())
                 .timeout(EGRESS_TIMEOUT)
                 .resolve(&req.host, addr)
