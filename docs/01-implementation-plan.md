@@ -820,14 +820,14 @@ flowchart LR
 
 作業:
 
-- [ ] `relay/`(Hono、ルート §7.7、`DeviceHub` DO、SQLite スキーマ)
-- [ ] MCP のセッション層(`initialize` の交渉、`Mcp-Session-Id`、カタログからの `tools/list`、`tools/call` の転送、SSE、GET ストリーム、DELETE)
-- [ ] OAuth AS(メタデータ、`/authorize` の照合コード画面、`/token`、PKCE、CIMD の取得と検証、DCR、リフレッシュのローテーション)
-- [ ] 端末署名グラントの発行・検証・失効(Rust と TS の両方)
-- [ ] `yadori-proto` から TS の型を生成し、フレームの互換性テスト(Rust と TS で同じ fixture を読む)
-- [ ] `yadori-tunnel`(接続、端末 JWT、再接続、多重化、`cancel`)
-- [ ] FCM 送信の実装(M2 ではモックし、実機は M3)
-- [ ] hostd の `--relay` モード(同意はターミナルで行う)
+- [x] `relay/`(Hono、ルート §7.7、`DeviceHub` DO、SQLite スキーマ)
+- [x] MCP のセッション層(`initialize` の交渉、`Mcp-Session-Id`、カタログからの `tools/list`、`tools/call` の転送、SSE、GET ストリーム、DELETE)
+- [x] OAuth AS(メタデータ、`/authorize` の照合コード画面、`/token`、PKCE、CIMD の取得と検証、DCR、リフレッシュのローテーション)
+- [x] 端末署名グラントの発行・検証・失効(Rust と TS の両方)
+- [x] `yadori-proto` から TS の型を生成し、フレームの互換性テスト(Rust と TS で同じ fixture を読む)
+- [x] `yadori-tunnel`(接続、端末 JWT、再接続、多重化、`cancel`)
+- [x] FCM 送信の実装(M2 ではモックし、実機は M3)
+- [x] hostd の `--relay` モード(同意はターミナルで行う)
 
 受け入れ条件:
 
@@ -836,6 +836,9 @@ flowchart LR
 - 失効したグラントでの呼び出しは、リレーを経由しても端末で拒否される(リレーの検証を切った状態でもテストする)
 - 要求と応答の本文がリレーのログとストレージに残らないことを、テストで確認する
 - トンネルが切れているときに 15 秒で「端末が応答しません」の `isError` が返る
+
+> [!NOTE]
+> 2026-12-23、M2 の全作業と自動検証（[docs/verification/m2.md](verification/m2.md)）を完了。staging (`workers.dev`) での Claude / ChatGPT 実画面接続は外部クライアント操作を伴うため [docs/verification/deferred.md](verification/deferred.md) の `D-M2-STAGING-1` として保留し、完了扱いにはしない。
 
 ### M3: Android 基盤 — `feat/m3-android-shell`
 

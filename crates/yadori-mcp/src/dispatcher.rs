@@ -126,6 +126,19 @@ impl McpDispatcher {
         session: &SessionInfo,
         progress_tx: Option<mpsc::Sender<Value>>,
     ) -> Option<Value> {
+        self.handle_message_with_request_id(msg, session, None, progress_tx)
+            .await
+    }
+
+    /// Dispatches one JSON-RPC 2.0 request/notification, optionally binding a caller-supplied
+    /// `request_id` (e.g. relay ULID) for tracing, audit logs, progress routing, and cancellation.
+    pub async fn handle_message_with_request_id(
+        &self,
+        msg: &Value,
+        session: &SessionInfo,
+        request_id_override: Option<String>,
+        progress_tx: Option<mpsc::Sender<Value>>,
+    ) -> Option<Value> {
         let Some(obj) = msg.as_object() else {
             return Some(jsonrpc_error(
                 Value::Null,
@@ -198,7 +211,7 @@ impl McpDispatcher {
             }
             "tools/call" => {
                 let req_id = id?;
-                let req_key = request_key_from_id(&req_id);
+                let req_key = request_id_override.unwrap_or_else(|| request_key_from_id(&req_id));
                 let Some(public_name) = params.get("name").and_then(Value::as_str) else {
                     return Some(jsonrpc_error(
                         req_id,
