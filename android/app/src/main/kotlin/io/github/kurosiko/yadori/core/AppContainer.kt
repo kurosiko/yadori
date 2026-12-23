@@ -4,6 +4,7 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.util.Log
+import com.google.firebase.messaging.FirebaseMessaging
 import io.github.kurosiko.yadori.BuildConfig
 import io.github.kurosiko.yadori.data.AppPreferences
 import io.github.kurosiko.yadori.data.UniFfiYadoriCoreClient
@@ -81,6 +82,7 @@ class AppContainer(private val context: Context) {
                 coreClient.start()
                 installBundledHelloIfNeeded()
                 registerNetworkCallback()
+                refreshFcmTokenIfAvailable()
             }.onFailure { err ->
                 debugLogBuffer.append("init", "E", "failed to initialize YadoriCore: ${err.javaClass.simpleName}")
                 Log.e(TAG, "failed to initialize YadoriCore: ${err.javaClass.simpleName}: ${err.message}")
@@ -117,6 +119,20 @@ class AppContainer(private val context: Context) {
                     coreClient.triggerReconnect()
                 }
             })
+        }
+    }
+
+    private fun refreshFcmTokenIfAvailable() {
+        runCatching {
+            FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                if (token.isNullOrBlank()) return@addOnSuccessListener
+                preferences.fcmToken = token
+                appScope.launch {
+                    runCatching { coreClient.updateFcmToken(token) }
+                }
+            }
+        }.onFailure {
+            Log.i(TAG, "FCM unavailable in this build configuration")
         }
     }
 
