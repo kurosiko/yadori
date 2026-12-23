@@ -2,7 +2,8 @@ package io.github.kurosiko.yadori.ui
 
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
@@ -24,7 +25,9 @@ import androidx.compose.ui.unit.dp
 import io.github.kurosiko.yadori.BuildConfig
 import io.github.kurosiko.yadori.R
 import io.github.kurosiko.yadori.core.FgsQuotaTracker
+import uniffi.yadori_ffi.FfiApprovalDecision
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun HomeScreen(
     state: YadoriUiState,
@@ -32,6 +35,7 @@ fun HomeScreen(
     onDisconnect: () -> Unit,
     onAddConnection: () -> Unit,
     onOpenDevMenu: () -> Unit,
+    onResolveApproval: (approvalId: String, decision: FfiApprovalDecision) -> Unit = { _, _ -> },
 ) {
     LazyColumn(
         modifier = Modifier
@@ -78,16 +82,19 @@ fun HomeScreen(
                         modifier = Modifier.fillMaxWidth(),
                     )
                     Spacer(modifier = Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
                         Button(onClick = onConnect) {
                             Text(stringResource(R.string.action_connect))
                         }
                         OutlinedButton(onClick = onDisconnect) {
                             Text(stringResource(R.string.action_disconnect))
                         }
-                    }
-                    OutlinedButton(onClick = onAddConnection) {
-                        Text(stringResource(R.string.action_add_connection))
+                        OutlinedButton(onClick = onAddConnection) {
+                            Text(stringResource(R.string.action_add_connection))
+                        }
                     }
                     if (BuildConfig.DEBUG) {
                         OutlinedButton(onClick = onOpenDevMenu) {
@@ -95,6 +102,21 @@ fun HomeScreen(
                         }
                     }
                 }
+            }
+        }
+
+        if (state.pendingApprovals.isNotEmpty()) {
+            item {
+                Text(
+                    text = stringResource(R.string.section_pending_approvals),
+                    style = MaterialTheme.typography.titleMedium,
+                )
+            }
+            items(state.pendingApprovals, key = { it.id }) { req ->
+                PendingApprovalCard(
+                    req = req,
+                    onResolve = { decision -> onResolveApproval(req.id, decision) },
+                )
             }
         }
 

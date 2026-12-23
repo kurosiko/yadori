@@ -90,7 +90,7 @@ class NotificationHelper(private val context: Context) : NotificationSink {
 
     override fun showApprovalNotification(req: FfiApprovalRequest) {
         if (!canPostNotifications()) return
-        val notifId = APPROVAL_NOTIF_BASE_ID + (req.id.hashCode() and 0x0FFF)
+        val notifId = approvalNotificationId(req.id)
 
         fun action(code: Int, labelRes: Int, actionStr: String): Notification.Action {
             val intent = Intent(context, ApprovalReceiver::class.java).apply {
@@ -118,6 +118,10 @@ class NotificationHelper(private val context: Context) : NotificationSink {
             .setAutoCancel(true)
             .build()
         manager.notify(notifId, built)
+    }
+
+    override fun cancelApprovalNotification(approvalId: String) {
+        manager.cancel(approvalNotificationId(approvalId))
     }
 
     override fun showConsentNotification(req: FfiConsentRequest) {
@@ -161,5 +165,8 @@ class NotificationHelper(private val context: Context) : NotificationSink {
         private const val PLUGIN_NOTIF_BASE_ID = 2000
         private const val APPROVAL_NOTIF_BASE_ID = 3000
         private const val CONSENT_NOTIF_BASE_ID = 4000
+
+        fun approvalNotificationId(approvalId: String): Int =
+            APPROVAL_NOTIF_BASE_ID + (approvalId.hashCode() and 0x0FFF)
     }
 }

@@ -23,10 +23,17 @@ import uniffi.yadori_ffi.uniffiEnsureInitialized
 import java.io.File
 
 class AppContainer(private val context: Context) {
+    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    val debugLogBuffer = DebugLogBuffer()
     val preferences = AppPreferences(context)
     val notifications = NotificationHelper(context)
     val keystore = AndroidKeystoreManager()
-    val platformBridge = PlatformBridge(keystore, notifications)
+    val platformBridge = PlatformBridge(
+        crypto = keystore,
+        notifications = notifications,
+        scope = appScope,
+        debugLog = debugLogBuffer,
+    )
     val quotaTracker = FgsQuotaTracker(
         store = object : QuotaStore {
             override var dayEpoch: Long
@@ -37,7 +44,6 @@ class AppContainer(private val context: Context) {
                 set(value) { preferences.fgsElapsedMs = value }
         },
     )
-    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
     val coreClient: YadoriCoreClient by lazy {
         uniffiEnsureInitialized()
@@ -72,6 +78,7 @@ class AppContainer(private val context: Context) {
                 installBundledHelloIfNeeded()
                 registerNetworkCallback()
             }.onFailure { err ->
+                debugLogBuffer.append("init", "E", "failed to initialize YadoriCore: ${err.javaClass.simpleName}")
                 Log.e(TAG, "failed to initialize YadoriCore: ${err.javaClass.simpleName}: ${err.message}")
             }
         }
@@ -91,6 +98,7 @@ class AppContainer(private val context: Context) {
             if (!defaultProfile.pluginIds.contains(info.id)) {
                 coreClient.setProfilePlugins(defaultProfile.id, defaultProfile.pluginIds + info.id)
             }
+            debugLogBuffer.append("init", "I", "installed bundled hello plugin v${info.version}")
             Log.i(TAG, "installed bundled hello plugin v${info.version}")
         }.onFailure { err ->
             Log.w(TAG, "failed to install bundled hello: ${err.javaClass.simpleName}")

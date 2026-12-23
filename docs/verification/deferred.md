@@ -20,6 +20,10 @@ ADB 実機・手動操作・外部クライアントなど、現時点で未実�
 | `D-M3-CONSENT-1` | M3 実機 | 端末の `ConsentActivity` で拒否したとき、実クライアント側で認可エラーになること・ロック画面上に表示されないことの確認 | スキップ | 実機・リレー接続が必要（`ConsentActivity` の `showWhenLocked="false"` および ViewModel 単体テストは実装済み） |
 | `D-M3-ONTIMEOUT-1` | M3 実機 | Android 15+ で 6 時間 `dataSync` 上限を短縮した状態で `TunnelService` がクラッシュせず停止し累計時間が記録されることの確認 | スキップ | ADB 実機が必要（`onTimeout`・`ForegroundServiceStartNotAllowedException` ガードおよび `FgsQuotaTracker` 単体テストは実装済み） |
 | `D-M3-KEYSTORE-1` | M3 計測 | Gradle Managed Devices / 実機で `AndroidKeystoreManager`（StrongBox / TEE）、`.so` コア起動の計測テスト | スキップ | Android エミュレーター / 実機が必要 |
+| `D-M4-ECHO-CLAUDE-1` | M4 実機 | `echo-http` を実機のファイル選択（SAF）からインストールし、権限確認・設定後に Claude から呼び出す確認 | スキップ | ADB 実機・FCM 設定・外部クライアントが必要 |
+| `D-M4-ASK-LIVE-1` | M4 実機 | 書き込み系ツールの実行時に承認通知が表示され、許可・拒否・タイムアウトが AI 側へ正しく伝わる実機確認 | スキップ | 実機・リレー接続・外部クライアントが必要（承認タイムアウト自動取消・通知キャンセルの単体テストは実装済み） |
+| `D-M4-COMPOSE-INSTR-1` | M4 計測 | `M4ComposeUiTest`（インストール確認・ポリシー変更・グラント失効）のエミュレーター / 実機実行 | スキップ | Android エミュレーター / 実機が必要（`compileGithubDebugAndroidTestKotlin` でコンパイル確認済み） |
+| `D-M4-A11Y-1` | M4 実機 | TalkBack 操作性およびフォントサイズ 200% 表示でのレイアウト崩れ確認 | スキップ | 実機 / エミュレーター画面検証が必要（`FlowRow` 折り返し・スクロール可能なダイアログは実装済み） |
 
 ## 各項目の詳細
 
@@ -68,3 +72,8 @@ ADB 実機・手動操作・外部クライアントなど、現時点で未実�
 
 - 非 ADB 範囲（UniFFI 公開 API、Android アプリ実装、同梱 `hello.yadori`、JVM 単体テスト、lint、両フレーバー APK 検査）は [M3 検証記録](m3.md) で完了。
 - `D-M3-DEVICE-1`、`D-M3-FORCESTOP-1`、`D-M3-CONSENT-1`、`D-M3-ONTIMEOUT-1`、`D-M3-KEYSTORE-1` は実機 / ADB / Firebase 設定が揃い次第実施する。
+
+### `D-M4-*`: M4 権限 UI / 実機 / アクセシビリティ検証のスキップ
+
+- 非 ADB 範囲（SAF `.yadori` 取り込み、権限確認ダイアログ、Plugins / Security / Logs 画面、動的 `config_schema` フォーム、マスク付き秘密情報入力、プロファイル編集、デバッグログリングバッファ、JVM 単体テスト、Compose UI テストのコンパイル、lint）は [M4 検証記録](m4.md) で管理する。
+- `D-M4-ECHO-CLAUDE-1`、`D-M4-ASK-LIVE-1`、`D-M4-COMPOSE-INSTR-1`、`D-M4-A11Y-1` は実機 / エミュレーター / 外部クライアントが揃い次第実施する。

@@ -15,6 +15,7 @@ class MainActivity : ComponentActivity() {
             client = container.coreClient,
             bridge = container.platformBridge,
             quotaTracker = container.quotaTracker,
+            debugLog = container.debugLogBuffer,
         )
         setContent {
             MaterialTheme {
