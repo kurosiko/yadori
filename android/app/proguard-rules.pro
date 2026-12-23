@@ -1,0 +1,2 @@
+-keep class io.github.kurosiko.yadori.service.** { *; }
+-keep class io.github.kurosiko.yadori.ui.ConsentActivity { *; }
