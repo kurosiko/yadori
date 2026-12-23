@@ -35,9 +35,17 @@ class TunnelService : Service() {
     private var startedElapsedMs = 0L
     private var activeFgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
     private var sessionRecorded = false
+    private var eventsJobStarted = false
+    @Volatile
+    private var lastIsPermanent = false
     private val idleStopRunnable = Runnable {
         Log.i(TAG, "idle timeout reached; stopping tunnel service")
         stopSelf()
+    }
+
+    override fun onCreate() {
+        super.onCreate()
+        isRunning = true
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -54,6 +62,7 @@ class TunnelService : Service() {
             timedOutToday = timedOutToday,
         )
         val isPermanent = effectiveMode != EffectiveFgsMode.ON_DEMAND_DATA_SYNC
+        lastIsPermanent = isPermanent
         val fgsType = if (
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
             effectiveMode == EffectiveFgsMode.PERMANENT_SPECIAL_USE
@@ -65,6 +74,10 @@ class TunnelService : Service() {
 
         val action = intent?.action ?: ACTION_CONNECT
         if (action == ACTION_DISCONNECT) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        if (action == ACTION_REFRESH_MODE && startedElapsedMs == 0L && !isPermanent) {
             stopSelf(startId)
             return START_NOT_STICKY
         }
@@ -95,6 +108,19 @@ class TunnelService : Service() {
             }
         }
 
+        if (!eventsJobStarted) {
+            eventsJobStarted = true
+            serviceScope.launch {
+                container.platformBridge.events.collect {
+                    handler.post {
+                        if (!lastIsPermanent) {
+                            resetIdleTimer()
+                        }
+                    }
+                }
+            }
+        }
+
         if (isPermanent) {
             handler.removeCallbacks(idleStopRunnable)
         } else {
@@ -102,12 +128,43 @@ class TunnelService : Service() {
         }
 
         val relayUrl = prefs.relayUrl
-        if (relayUrl.isNotBlank()) {
-            serviceScope.launch {
-                runCatching {
-                    container.coreClient.connectTunnel(relayUrl, FfiConnectReason.USER)
-                }.onFailure { err ->
-                    Log.w(TAG, "tunnel connect failed: ${err.javaClass.simpleName}")
+        val fcmToken = prefs.fcmToken
+        when (action) {
+            ACTION_WAKE -> {
+                val rid = intent?.getStringExtra(EXTRA_WAKE_RID).orEmpty()
+                serviceScope.launch {
+                    runCatching {
+                        if (rid.isNotBlank()) {
+                            container.tunnelCoordinator.handleWake(
+                                data = mapOf("t" to "wake", "rid" to rid),
+                                fallbackRelayUrl = relayUrl,
+                                fcmToken = fcmToken,
+                            )
+                        } else {
+                            container.tunnelCoordinator.connectIfNeeded(
+                                relayUrl = relayUrl,
+                                reason = FfiConnectReason.PUSH_WAKE,
+                                fcmToken = fcmToken,
+                            )
+                        }
+                    }.onFailure { err ->
+                        Log.w(TAG, "wake tunnel handling failed: ${err.javaClass.simpleName}")
+                    }
+                }
+            }
+            ACTION_CONNECT, ACTION_REFRESH_MODE -> {
+                if (relayUrl.isNotBlank()) {
+                    serviceScope.launch {
+                        runCatching {
+                            container.tunnelCoordinator.connectIfNeeded(
+                                relayUrl = relayUrl,
+                                reason = FfiConnectReason.USER,
+                                fcmToken = fcmToken,
+                            )
+                        }.onFailure { err ->
+                            Log.w(TAG, "tunnel connect failed: ${err.javaClass.simpleName}")
+                        }
+                    }
                 }
             }
         }
@@ -130,25 +187,23 @@ class TunnelService : Service() {
     override fun onTimeout(startId: Int, fgsType: Int) {
         Log.w(TAG, "dataSync timeout reached for startId=$startId type=$fgsType")
         recordElapsedOnce()
-        val prefs = (application as YadoriApp).container.preferences
+        val container = (application as YadoriApp).container
+        val prefs = container.preferences
         if (!BuildConfig.IS_GITHUB_FLAVOR && prefs.permanentMode) {
             // Play flavor falls back to on-demand mode for the rest of the UTC day (§7.11).
             prefs.permanentTimedOutDayEpoch = PermanentModePolicy.todayUtcEpoch()
         }
-        serviceScope.launch {
-            runCatching { (application as YadoriApp).container.coreClient.disconnectTunnel() }
-        }
+        container.tunnelCoordinator.disconnectAsync(container.appScope)
         stopForeground(STOP_FOREGROUND_REMOVE)
         stopSelf()
     }
 
     override fun onDestroy() {
+        isRunning = false
         handler.removeCallbacks(idleStopRunnable)
         recordElapsedOnce()
-        val client = (application as YadoriApp).container.coreClient
-        serviceScope.launch {
-            runCatching { client.disconnectTunnel() }
-        }
+        val container = (application as YadoriApp).container
+        container.tunnelCoordinator.disconnectAsync(container.appScope)
         serviceScope.cancel()
         super.onDestroy()
     }
@@ -160,5 +215,12 @@ class TunnelService : Service() {
         const val IDLE_TIMEOUT_MS = 120_000L
         const val ACTION_CONNECT = "io.github.kurosiko.yadori.action.CONNECT"
         const val ACTION_DISCONNECT = "io.github.kurosiko.yadori.action.DISCONNECT"
+        const val ACTION_WAKE = "io.github.kurosiko.yadori.action.WAKE"
+        const val ACTION_REFRESH_MODE = "io.github.kurosiko.yadori.action.REFRESH_MODE"
+        const val EXTRA_WAKE_RID = "wake_rid"
+
+        @Volatile
+        var isRunning: Boolean = false
+            private set
     }
 }

@@ -411,12 +411,23 @@ private fun ProfileEditorDialog(
 
     editingToolOverride?.let { (pluginId, toolName) ->
         val tool = state.pluginDetails[pluginId]?.tools?.firstOrNull { it.name == toolName }
+        val existingOverride = profilePolicies.firstOrNull {
+            it.pluginId == pluginId && it.tool == toolName
+        }
+        val initial = when (existingOverride?.policy) {
+            "allow" -> PolicySelection.ALLOW
+            "ask" -> PolicySelection.ASK
+            "deny" -> PolicySelection.DENY
+            "allow_until_ask", "allow_until_deny" -> PolicySelection.ALLOW_UNTIL
+            else -> PolicySelection.DEFAULT
+        }
         ToolPolicyDialog(
             pluginId = pluginId,
             toolName = toolName,
             scopeLabel = FfiPolicyScope.Profile(profile.id).let { "profile:${it.slug}" },
             defaultPolicy = tool?.effectiveDefaultPolicy ?: "ask",
             readOnlyHint = tool?.readOnlyHint ?: false,
+            initialRule = initial,
             onDismiss = { editingToolOverride = null },
             onSave = { rule -> onSetProfileToolPolicy(pluginId, toolName, rule) },
         )

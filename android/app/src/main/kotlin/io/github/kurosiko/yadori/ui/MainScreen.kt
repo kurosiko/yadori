@@ -34,6 +34,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalResources
 import androidx.compose.ui.res.stringResource
+import io.github.kurosiko.yadori.BuildConfig
 import io.github.kurosiko.yadori.R
 import io.github.kurosiko.yadori.core.AppContainer
 import io.github.kurosiko.yadori.service.TunnelService
@@ -43,6 +44,7 @@ import kotlinx.coroutines.withContext
 import uniffi.yadori_ffi.FfiConnectReason
 import uniffi.yadori_ffi.FfiPolicyScope
 import java.io.ByteArrayOutputStream
+import java.io.File
 
 private data class NavTab(val labelRes: Int, val icon: ImageVector)
 
@@ -211,6 +213,12 @@ fun MainScreen(
                     onSetPermanentChargingOnly = { enabled ->
                         permanentChargingOnly = enabled
                         container.preferences.permanentChargingOnly = enabled
+                        if (permanentMode && TunnelService.isRunning) {
+                            context.startService(
+                                Intent(context, TunnelService::class.java)
+                                    .setAction(TunnelService.ACTION_REFRESH_MODE),
+                            )
+                        }
                     },
                     onConnect = {
                         val relayUrl = container.preferences.relayUrl
@@ -221,15 +229,17 @@ fun MainScreen(
                                 Intent(context, TunnelService::class.java)
                                     .setAction(TunnelService.ACTION_CONNECT),
                             )
-                            scope.launch { viewModel.connect(relayUrl) }
                         }
                     },
                     onDisconnect = {
-                        context.startService(
-                            Intent(context, TunnelService::class.java)
-                                .setAction(TunnelService.ACTION_DISCONNECT),
-                        )
-                        scope.launch { viewModel.disconnect() }
+                        if (TunnelService.isRunning) {
+                            context.startService(
+                                Intent(context, TunnelService::class.java)
+                                    .setAction(TunnelService.ACTION_DISCONNECT),
+                            )
+                        } else {
+                            scope.launch { viewModel.disconnect() }
+                        }
                     },
                     onAddConnection = { selectedTab = 2 },
                     onOpenDevMenu = { showDevMenu = true },
@@ -317,6 +327,12 @@ fun MainScreen(
                 container.preferences.relayUrl = relayUrl
                 container.preferences.usePulley = usePulley
                 container.preferences.recordFrames = recordFrames
+                if (BuildConfig.DEBUG && recordFrames) {
+                    val framesFile = File(context.filesDir, "frames.jsonl")
+                    runCatching {
+                        container.coreClient.setFrameRecorder(framesFile.absolutePath, recordBodies = false)
+                    }
+                }
                 viewModel.refresh()
             },
             onSimulateWake = {
