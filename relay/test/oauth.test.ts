@@ -1,7 +1,13 @@
 import { SELF } from "cloudflare:test";
+import { exportJWK, generateKeyPair, SignJWT } from "jose";
 import { afterEach, describe, expect, it } from "vitest";
 
-import { clearCimdCacheForTest, fetchAndValidateCimd, setCimdFetchForTest } from "../src/oauth/cimd";
+import {
+  CLIENT_ASSERTION_TYPE_JWT_BEARER,
+  clearCimdCacheForTest,
+  fetchAndValidateCimd,
+  setCimdFetchForTest,
+} from "../src/oauth/cimd";
 import {
   ORIGIN,
   authorizeAndGetTokens,
@@ -289,5 +295,187 @@ describe("OAuth 2.1 AS & CIMD", () => {
     );
     const ok = await fetchAndValidateCimd(cid, "https://chatgpt.com/connector_platform_oauth_redirect");
     expect(ok.client_name).toBe("Example CIMD");
+  });
+
+  it("uses manual redirect mode for CIMD fetches and rejects 3xx responses", async () => {
+    const cid = "https://client.example.org/oauth/client.json";
+    let observedRedirect: string | undefined;
+    setCimdFetchForTest((_input, init) => {
+      observedRedirect = init?.redirect;
+      return Promise.resolve(new Response(null, { status: 302, headers: { Location: "https://evil.example/cb" } }));
+    });
+    await expect(fetchAndValidateCimd(cid, "https://chatgpt.com/cb")).rejects.toThrow("cimd_redirect_forbidden");
+    expect(observedRedirect).toBe("manual");
+  });
+
+  it("supports CIMD with private_key_jwt on /token without explicit client_id and rejects invalid assertions", async () => {
+    const { publicKey, privateKey } = await generateKeyPair("RS256", { extractable: true });
+    const otherKeys = await generateKeyPair("RS256", { extractable: true });
+    const publicJwk = await exportJWK(publicKey);
+    publicJwk.kid = "cimd-test-1";
+    publicJwk.use = "sig";
+    publicJwk.alg = "RS256";
+
+    const clientId = "https://client.example.org/oauth/client.json";
+    const jwksUri = "https://client.example.org/oauth/jwks.json";
+    const redirectUri = "https://chatgpt.com/connector_platform_oauth_redirect";
+
+    setCimdFetchForTest((input) => {
+      const url = typeof input === "string" ? input : input instanceof URL ? input.toString() : input.url;
+      if (url === clientId) {
+        return Promise.resolve(
+          Response.json({
+            client_id: clientId,
+            client_name: "ChatGPT Test",
+            redirect_uris: [redirectUri],
+            token_endpoint_auth_method: "private_key_jwt",
+            token_endpoint_auth_signing_alg: "RS256",
+            jwks_uri: jwksUri,
+          }),
+        );
+      }
+      if (url === jwksUri) {
+        return Promise.resolve(Response.json({ keys: [publicJwk] }));
+      }
+      return Promise.resolve(new Response("not found", { status: 404 }));
+    });
+
+    const signAssertion = async (key: typeof privateKey, aud = `${ORIGIN}/token`) =>
+      new SignJWT({})
+        .setProtectedHeader({ alg: "RS256", kid: "cimd-test-1" })
+        .setIssuer(clientId)
+        .setSubject(clientId)
+        .setAudience(aud)
+        .setJti(crypto.randomUUID())
+        .setIssuedAt()
+        .setExpirationTime("5m")
+        .sign(key);
+
+    const device = await createTestDevice();
+    const ws = await connectDeviceTunnel(device);
+    const pkce = await makePkcePair();
+    const resource = `${ORIGIN}/d/${encodeURIComponent(device.deviceId)}/p/work/mcp`;
+
+    const authRes = await SELF.fetch(
+      `${ORIGIN}/authorize?response_type=code&client_id=${encodeURIComponent(clientId)}&redirect_uri=${encodeURIComponent(redirectUri)}&code_challenge=${pkce.challenge}&code_challenge_method=S256&resource=${encodeURIComponent(resource)}&scope=tools%3Aread&state=st-jwt`,
+    );
+    expect(authRes.status).toBe(200);
+    const consentHtml = await authRes.text();
+    const cid = decodeURIComponent(/cid=([^&"]+)/.exec(consentHtml)![1]!);
+    const grantJws = await signTestGrant(device, {
+      cid: clientId,
+      prof: "work",
+      scp: ["tools:read"],
+    });
+    ws.send(JSON.stringify({ v: 1, t: "consent_res", cid, approved: true, grant: grantJws }));
+    const waitBody = (await (
+      await SELF.fetch(`${ORIGIN}/authorize/wait?cid=${encodeURIComponent(cid)}&device_id=${encodeURIComponent(device.deviceId)}`)
+    ).json()) as { redirect_to: string };
+    const code = new URL(waitBody.redirect_to).searchParams.get("code")!;
+
+    // Omitting client_assertion for private_key_jwt-only client -> 401 invalid_client
+    const noAssertion = await SELF.fetch(`${ORIGIN}/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: redirectUri,
+        client_id: clientId,
+        code_verifier: pkce.verifier,
+        resource,
+      }),
+    });
+    expect(noAssertion.status).toBe(401);
+    expect((await noAssertion.json()) as Record<string, unknown>).toEqual({ error: "invalid_client" });
+
+    // Tampered signature -> 401 invalid_client
+    const badSig = await SELF.fetch(`${ORIGIN}/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: redirectUri,
+        code_verifier: pkce.verifier,
+        resource,
+        client_assertion_type: CLIENT_ASSERTION_TYPE_JWT_BEARER,
+        client_assertion: await signAssertion(otherKeys.privateKey),
+      }),
+    });
+    expect(badSig.status).toBe(401);
+    expect((await badSig.json()) as Record<string, unknown>).toEqual({ error: "invalid_client" });
+
+    // Wrong audience -> 401 invalid_client
+    const badAud = await SELF.fetch(`${ORIGIN}/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: redirectUri,
+        code_verifier: pkce.verifier,
+        resource,
+        client_assertion_type: CLIENT_ASSERTION_TYPE_JWT_BEARER,
+        client_assertion: await signAssertion(privateKey, "https://other.example/token"),
+      }),
+    });
+    expect(badAud.status).toBe(401);
+    expect((await badAud.json()) as Record<string, unknown>).toEqual({ error: "invalid_client" });
+
+    // Mismatched explicit client_id -> 401 invalid_client
+    const badClientId = await SELF.fetch(`${ORIGIN}/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: redirectUri,
+        client_id: "https://impostor.example.org/oauth/client.json",
+        code_verifier: pkce.verifier,
+        resource,
+        client_assertion_type: CLIENT_ASSERTION_TYPE_JWT_BEARER,
+        client_assertion: await signAssertion(privateKey),
+      }),
+    });
+    expect(badClientId.status).toBe(401);
+    expect((await badClientId.json()) as Record<string, unknown>).toEqual({ error: "invalid_client" });
+
+    // Valid private_key_jwt WITHOUT explicit client_id -> 200 tokens
+    const tokenRes = await SELF.fetch(`${ORIGIN}/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "authorization_code",
+        code,
+        redirect_uri: redirectUri,
+        code_verifier: pkce.verifier,
+        resource,
+        client_assertion_type: CLIENT_ASSERTION_TYPE_JWT_BEARER,
+        client_assertion: await signAssertion(privateKey),
+      }),
+    });
+    expect(tokenRes.status).toBe(200);
+    const tokens = (await tokenRes.json()) as { access_token: string; refresh_token: string };
+    expect(tokens.access_token).toBeTruthy();
+    expect(tokens.refresh_token).toBeTruthy();
+
+    // Refresh token WITHOUT explicit client_id -> 200 rotated tokens
+    const refreshRes = await SELF.fetch(`${ORIGIN}/token`, {
+      method: "POST",
+      headers: { "Content-Type": "application/x-www-form-urlencoded" },
+      body: new URLSearchParams({
+        grant_type: "refresh_token",
+        refresh_token: tokens.refresh_token,
+        resource,
+        client_assertion_type: CLIENT_ASSERTION_TYPE_JWT_BEARER,
+        client_assertion: await signAssertion(privateKey),
+      }),
+    });
+    expect(refreshRes.status).toBe(200);
+    const refreshed = (await refreshRes.json()) as { access_token: string; refresh_token: string };
+    expect(refreshed.refresh_token).not.toBe(tokens.refresh_token);
+
+    ws.close(1000, "done");
   });
 });

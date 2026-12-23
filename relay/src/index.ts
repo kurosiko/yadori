@@ -6,7 +6,12 @@ import {
   DeviceHub,
   type RelayEnv,
 } from "./hub/device-hub";
-import { fetchAndValidateCimd, isCimdClientId } from "./oauth/cimd";
+import {
+  fetchAndValidateCimd,
+  fetchCimdDocument,
+  isCimdClientId,
+  verifyPrivateKeyJwtAssertion,
+} from "./oauth/cimd";
 import { renderAuthorizePage } from "./oauth/html";
 import { authorizationServerMetadata, parseResourceUrl, protectedResourceMetadata } from "./oauth/metadata";
 import { isAllowedRedirectUri, normalizeScopes, redirectHost } from "./oauth/providers";
@@ -286,9 +291,41 @@ app.post("/token", async (c) => {
   }
 
   const grantType = params.grant_type;
-  const clientId = params.client_id;
-  if (!grantType || !clientId) {
+  if (!grantType) {
     return c.json({ error: "invalid_request" }, 400);
+  }
+  let clientId: string;
+  if (params.client_assertion !== undefined || params.client_assertion_type !== undefined) {
+    try {
+      clientId = await verifyPrivateKeyJwtAssertion({
+        clientAssertion: params.client_assertion ?? "",
+        clientAssertionType: params.client_assertion_type ?? "",
+        explicitClientId: params.client_id ?? null,
+        expectedTokenEndpoint: `${origin}/token`,
+        expectedIssuer: origin,
+      });
+    } catch {
+      return c.json({ error: "invalid_client" }, 401, { "Cache-Control": "no-store" });
+    }
+  } else {
+    if (!params.client_id) {
+      return c.json({ error: "invalid_request" }, 400);
+    }
+    clientId = params.client_id;
+    if (isCimdClientId(clientId)) {
+      let doc;
+      try {
+        doc = await fetchCimdDocument(clientId);
+      } catch {
+        return c.json({ error: "invalid_client" }, 401, { "Cache-Control": "no-store" });
+      }
+      if (
+        doc.token_endpoint_auth_method === "private_key_jwt" &&
+        !doc.token_endpoint_auth_methods_supported?.includes("none")
+      ) {
+        return c.json({ error: "invalid_client" }, 401, { "Cache-Control": "no-store" });
+      }
+    }
   }
   const { privateJwk } = await globalStub(c.env).getRelaySigningKeys();
 
