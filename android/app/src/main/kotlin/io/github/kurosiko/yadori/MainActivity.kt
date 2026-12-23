@@ -1,14 +1,25 @@
 package io.github.kurosiko.yadori
 
-import android.app.Activity
 import android.os.Bundle
-import android.widget.TextView
-import uniffi.yadori_ffi.uniffiEnsureInitialized
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.material3.MaterialTheme
+import io.github.kurosiko.yadori.ui.MainScreen
+import io.github.kurosiko.yadori.ui.YadoriViewModel
 
-class MainActivity : Activity() {
+class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        uniffiEnsureInitialized()
-        setContentView(TextView(this).apply { setText(R.string.bridge_ready) })
+        val container = (application as YadoriApp).container
+        val viewModel = YadoriViewModel(
+            client = container.coreClient,
+            bridge = container.platformBridge,
+            quotaTracker = container.quotaTracker,
+        )
+        setContent {
+            MaterialTheme {
+                MainScreen(container = container, viewModel = viewModel)
+            }
+        }
     }
 }

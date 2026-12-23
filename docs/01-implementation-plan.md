@@ -844,13 +844,13 @@ flowchart LR
 
 作業:
 
-- [ ] Gradle の構成(`app`、`core-bridge`)、Version Catalog、ビルドフレーバー(`github` / `play`)
-- [ ] UniFFI の統合、`YadoriApp` での初期化、`PlatformBridge`
-- [ ] `KeystoreManager`(端末鍵、封印鍵、StrongBox を優先)
-- [ ] 端末登録、FCM(`google-services`)、`YadoriMessagingService`
-- [ ] `TunnelService`(FGS、通知、アイドル停止、`onTimeout`、累計時間の記録)
-- [ ] 接続を追加する流れ(プロファイル作成 → URL と QR → 同意通知 → `ConsentActivity`)
-- [ ] Home 画面と最小の Connections 画面。テスト用に `hello` を同梱(assets から初回起動時にインストール)
+- [x] Gradle の構成(`app`、`core-bridge`)、Version Catalog、ビルドフレーバー(`github` / `play`)
+- [x] UniFFI の統合、`YadoriApp` での初期化、`PlatformBridge`
+- [x] `KeystoreManager`(端末鍵、封印鍵、StrongBox を優先)
+- [x] 端末登録、FCM(`google-services`)、`YadoriMessagingService`
+- [x] `TunnelService`(FGS、通知、アイドル停止、`onTimeout`、累計時間の記録)
+- [x] 接続を追加する流れ(プロファイル作成 → URL と QR → 同意通知 → `ConsentActivity`)
+- [x] Home 画面と最小の Connections 画面。テスト用に `hello` を同梱(assets から初回起動時にインストール)
 
 受け入れ条件:
 
@@ -858,6 +858,9 @@ flowchart LR
 - アプリを強制停止したあと、FCM で復帰する(※ 強制停止中は FCM を受け取れないことを確認し、UI で案内する)
 - 同意画面で拒否すると、クライアント側で認可エラーになる
 - 6 時間の FGS 上限を短縮した状態で、クラッシュしない
+
+> [!NOTE]
+> 2026-12-23、M3 の非 ADB 範囲（実装・同梱 `hello.yadori`・lint・JVM 単体テスト・両フレーバー APK 検査）を [docs/verification/m3.md](verification/m3.md) で完了。上記の実機 / ADB / Firebase 受け入れ確認は [docs/verification/deferred.md](verification/deferred.md) の `D-M3-*` としてスキップ・記録し、完了扱いにはしない。
 
 ### M4: 権限 UI とプラグイン管理 — `feat/m4-permissions-ui`
 

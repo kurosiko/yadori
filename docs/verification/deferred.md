@@ -15,6 +15,11 @@ ADB 実機・手動操作・外部クライアントなど、現時点で未実�
 | `D-M0-S3-1` | M0 S3 | ChatGPT 開発者モードおよび Claude Web / Desktop の実画面接続検証 | 保留 | 公開クライアント情報による認可応答 8 件、Claude Code、Inspector、TS SDK は確認済み。ChatGPT 実画面は所有者の手動操作待ち、Claude Web / Desktop は環境上未利用 |
 | `D-M0-ADR6` | M0 ADR-0006 | FGS 種別（`dataSync`）および Wake 期限（15 秒）の正式確定 | 暫定運用 | Cranelift 既定（S1 Pixel 9 実測済み）は確定。FGS 種別・Wake 期限は `D-M0-S2-1` / `D-M0-S2-2` / `D-M0-S3-1` の完了後に確定する |
 | `D-M2-STAGING-1` | M2 staging | staging (`workers.dev`) へ本リレーをデプロイし、ChatGPT / Claude Web / Desktop から `yadori-hostd --relay` 経由でツールを呼び出す実接続確認 | 保留 | ローカル `wrangler dev` + `yadori-hostd --relay` + OAuth/MCP ハーネスの E2E 全シナリオは [m2.md](m2.md) で合格済み。外部クライアント操作および staging デプロイは後日に保留する |
+| `D-M3-DEVICE-1` | M3 実機 | Android 14/15/16 実機 2 台以上で画面オフ 30 分後に Claude から `hello__greet` を呼び、初回応答時間（§1.3）を計測 | スキップ | ADB 実機・FCM 設定・外部クライアントが必要。APK ビルド・lint・JVM テストは [m3.md](m3.md) で合格済み |
+| `D-M3-FORCESTOP-1` | M3 実機 | アプリ強制停止中に FCM が届かないこと、および手動起動後の復帰を確認 | スキップ | ADB 実機・FCM 設定が必要（UI の注意書きカードは実装済み） |
+| `D-M3-CONSENT-1` | M3 実機 | 端末の `ConsentActivity` で拒否したとき、実クライアント側で認可エラーになること・ロック画面上に表示されないことの確認 | スキップ | 実機・リレー接続が必要（`ConsentActivity` の `showWhenLocked="false"` および ViewModel 単体テストは実装済み） |
+| `D-M3-ONTIMEOUT-1` | M3 実機 | Android 15+ で 6 時間 `dataSync` 上限を短縮した状態で `TunnelService` がクラッシュせず停止し累計時間が記録されることの確認 | スキップ | ADB 実機が必要（`onTimeout`・`ForegroundServiceStartNotAllowedException` ガードおよび `FgsQuotaTracker` 単体テストは実装済み） |
+| `D-M3-KEYSTORE-1` | M3 計測 | Gradle Managed Devices / 実機で `AndroidKeystoreManager`（StrongBox / TEE）、`.so` コア起動の計測テスト | スキップ | Android エミュレーター / 実機が必要 |
 
 ## 各項目の詳細
 
@@ -58,3 +63,8 @@ ADB 実機・手動操作・外部クライアントなど、現時点で未実�
 
 - M2 のローカル結合テスト（`./scripts/e2e.sh`）およびリレー単体テスト（Vitest 18 件）は [M2 検証記録](m2.md) のとおり完了。
 - 本番リレーコードの `staging` (`workers.dev`) デプロイと、ChatGPT / Claude Web / Desktop 実画面から `yadori-hostd --relay` 経由で `hello__greet` 等を呼ぶ確認は未実施のまま保留する（M0 検証用 `yadori-s3-1911c7b8` には上書きしないこと）。
+
+### `D-M3-*`: M3 Android 実機 / 計測検証のスキップ
+
+- 非 ADB 範囲（UniFFI 公開 API、Android アプリ実装、同梱 `hello.yadori`、JVM 単体テスト、lint、両フレーバー APK 検査）は [M3 検証記録](m3.md) で完了。
+- `D-M3-DEVICE-1`、`D-M3-FORCESTOP-1`、`D-M3-CONSENT-1`、`D-M3-ONTIMEOUT-1`、`D-M3-KEYSTORE-1` は実機 / ADB / Firebase 設定が揃い次第実施する。

@@ -5,11 +5,13 @@ android {
     compileSdk = 37
     ndkVersion = libs.versions.ndk.get()
     defaultConfig { minSdk = 29 }
+    testOptions { unitTests.isReturnDefaultValues = true }
     sourceSets["main"].kotlin.srcDir("generated/uniffi")
 }
 
 dependencies {
     implementation("${libs.jna.get()}@aar")
+    implementation(libs.androidx.annotation)
     testImplementation(libs.junit)
     testRuntimeOnly("${libs.jna.get()}@jar")
 }
