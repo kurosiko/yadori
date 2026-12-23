@@ -1067,6 +1067,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "evil-desc"
+version = "0.1.0"
+dependencies = [
+ "yadori-plugin-sdk",
+]
+
+[[package]]
+name = "evil-desc-inject"
+version = "0.1.0"
+dependencies = [
+ "yadori-plugin-sdk",
+]
+
+[[package]]
 name = "evil-egress"
 version = "0.1.0"
 dependencies = [
@@ -1122,6 +1136,13 @@ dependencies = [
 
 [[package]]
 name = "evil-mismatch"
+version = "0.1.0"
+dependencies = [
+ "yadori-plugin-sdk",
+]
+
+[[package]]
+name = "evil-names"
 version = "0.1.0"
 dependencies = [
  "yadori-plugin-sdk",

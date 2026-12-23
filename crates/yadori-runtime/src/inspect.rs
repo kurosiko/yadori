@@ -122,3 +122,54 @@ fn is_wasi_0_2_patch(version: &str) -> bool {
     };
     !patch.is_empty() && patch.bytes().all(|b| b.is_ascii_digit())
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn rejects_sockets_and_filesystem_and_unapproved_capabilities() {
+        let m = Manifest::from_json_str(
+            r#"{
+                "schema_version": 1,
+                "id": "demo",
+                "name": "Demo",
+                "version": "0.1.0",
+                "description": "test",
+                "runtime": { "kind": "wasm-component", "world": "yadori:plugin/plugin@0.1.0", "entrypoint": "plugin.wasm" },
+                "permissions": {},
+                "tools": [{ "name": "ping", "annotations": { "readOnlyHint": true }, "default_policy": "allow" }]
+            }"#,
+        )
+        .unwrap();
+        let all = ApprovedCapabilities {
+            network: true,
+            storage: true,
+            notifications: true,
+        };
+        for forbidden in [
+            "wasi:sockets/tcp@0.2.12",
+            "wasi:sockets/udp@0.2.12",
+            "wasi:sockets/network@0.2.12",
+            "wasi:filesystem/types@0.2.12",
+            "wasi:filesystem/preopens@0.2.12",
+        ] {
+            assert_eq!(
+                classify_import(forbidden, &m, all),
+                Err(InspectError::ForbiddenImport(forbidden.to_string()))
+            );
+        }
+        for cap in [
+            "wasi:http/outgoing-handler@0.2.12",
+            "yadori:plugin/notify@0.1.0",
+            "yadori:plugin/kv@0.1.0",
+        ] {
+            assert_eq!(
+                classify_import(cap, &m, all),
+                Err(InspectError::UnauthorizedCapability {
+                    import: cap.to_string()
+                })
+            );
+        }
+    }
+}

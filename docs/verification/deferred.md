@@ -25,6 +25,10 @@ ADB 実機・手動操作・外部クライアントなど、現時点で未実�
 | `D-M4-COMPOSE-INSTR-1` | M4 計測 | `M4ComposeUiTest`（インストール確認・ポリシー変更・グラント失効）のエミュレーター / 実機実行 | スキップ | Android エミュレーター / 実機が必要（`compileGithubDebugAndroidTestKotlin` でコンパイル確認済み） |
 | `D-M4-A11Y-1` | M4 実機 | TalkBack 操作性およびフォントサイズ 200% 表示でのレイアウト崩れ確認 | スキップ | 実機 / エミュレーター画面検証が必要（`FlowRow` 折り返し・スクロール可能なダイアログは実装済み） |
 | `D-M5-LIVE-1` | M5 実サイト / 実機 | 実 Moodle サイト（`~/git/modile/docs/live-verification.md` 準拠）および Android 実機の Yadori 経由で ChatGPT / Claude から読み取り 15 ツール・提出系 `ask` / `allow-until` を検証 | スキップ | 実機・実 Moodle 資格情報・外部クライアントが必要（fixture 統合テスト `crates/yadori-core/tests/modile_plugin.rs` は [m5.md](m5.md) で合格済み） |
+| `D-M6-SOAK-1` | M6 ソーク | 24 時間ソークテスト（15 分ごと 96〜100 回 Wake、成功率 99% 以上、p50 4 秒以下 / p95 8 秒以下） | スキップ | ADB 実機・FCM 設定・24 時間放置環境が必要 |
+| `D-M6-BATTERY-1` | M6 計測 | Battery Historian による 24 時間バッテリー消費計測（オンデマンド待機中の消費 +1% 以内、Pixel＋省電力強化端末） | スキップ | ADB 実機 2 台以上・24 時間計測環境が必要 |
+| `D-M6-APK-SIZE-1` | M6 最適化 | リリース APK の `arm64-v8a` ABI split および R8（`isMinifyEnabled` / `isShrinkResources` + JNA/UniFFI keep ルール）有効化で §1.3 の 40 MB 以下を達成・実機起動確認 | 未完了（現状 2 ABI・R8 無効で 97.2 MiB） | R8 有効化は JNA/UniFFI リフレクション回帰を実機確認する必要があるため、実機検証再開時に実施する（内訳は [m6.md](m6.md) 参照） |
+| `D-M6-RELEASE-1` | M6 リリース | `v0.1.0-beta.1` タグ打刻、署名済み APK の GitHub Releases 公開、production リレーのデプロイ | 保留 | 上記の保留実機・実クライアント検証およびリリース署名鍵設定の完了後に実施する（`release.yml` ワークフロー自体は整備済み） |
 
 ## 各項目の詳細
 
@@ -83,3 +87,8 @@ ADB 実機・手動操作・外部クライアントなど、現時点で未実�
 
 - [ADR-0008](../adr/0008-modile-plugin-self-contained.md) により `plugins/modile` を自己完結型 WASM コンポーネント（23 ツール: 読み取り 15 + 変更・提出 8）として実装し、`crates/yadori-core/tests/modile_plugin.rs` で fixture ベースの全件検証を完了（[m5.md](m5.md)）。
 - 実 Moodle サイトへの接続（`moodle.example.edu` 差し替え・実トークン設定・SSO 不要サイトでの確認）、および Android 実機と ChatGPT / Claude での動作・監査ログ確認は未実施のまま保留する。
+
+### `D-M6-*`: M6 長期実機計測・正式ベータリリース公開の保留
+
+- 非 ADB 範囲（悪意あるプラグインスイート完結、STRIDE 脅威モデルと監査スキャン、常駐モード F-24、CI/リリースワークフロー整備、ユーザー／プラグイン開発者ドキュメント、互換性表更新）は [M6 検証記録](m6.md) で管理する。
+- `D-M6-SOAK-1`・`D-M6-BATTERY-1`・`D-M6-RELEASE-1` は実機・外部クライアント・署名鍵が揃い次第実施し、それまで `v0.1.0-beta.1` タグ打刻は行わない。

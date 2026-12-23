@@ -94,6 +94,7 @@
     <string name="notif_channel_plugins">プラグイン通知</string>
     <string name="notif_tunnel_title">Yadori リレートンネル</string>
     <string name="notif_tunnel_waiting">MCP 要求を待機中</string>
+    <string name="notif_tunnel_permanent">常駐モードでリレートンネル接続中</string>
     <string name="notif_tunnel_running">%1$s を実行中</string>
     <string name="notif_consent_title">接続の確認要求 (%1$s)</string>
     <string name="notif_consent_body">%1$s がプロファイル %2$s への接続を要求しています</string>
@@ -177,4 +178,10 @@
     <string name="audit_exported">監査ログ (JSONL) を保存しました</string>
     <string name="audit_export_failed">JSONL の保存に失敗しました: %1$s</string>
     <string name="package_read_failed">パッケージの読み込みに失敗しました: %1$s</string>
+
+    <string name="section_connection_mode">接続モード</string>
+    <string name="permanent_mode_label">常駐モード（常時接続）</string>
+    <string name="permanent_charging_only_label">充電中のみ有効にする</string>
+    <string name="permanent_mode_desc_github">GitHub 版では specialUse フォアグラウンドサービスで 6 時間上限なしに常時接続します。既定は待機中通信ゼロのオンデマンドモードです。</string>
+    <string name="permanent_mode_desc_play">Play 版では dataSync を使用し、Android の 6 時間上限に達した日は自動でオンデマンドモードへ戻ります。</string>
 </resources>

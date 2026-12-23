@@ -44,6 +44,9 @@ fn build_all_wasm_plugins() -> &'static PathBuf {
             "evil-kv",
             "evil-mismatch",
             "evil-flood",
+            "evil-names",
+            "evil-desc",
+            "evil-desc-inject",
         ];
         let mut cmd = Command::new("cargo");
         cmd.current_dir(&workspace_root)
@@ -822,5 +825,74 @@ async fn evil_kv_mismatch_and_flood() {
     assert!(
         busy_count >= 1,
         "expected at least one Busy error under flood"
+    );
+}
+
+#[tokio::test]
+async fn evil_names_and_evil_desc_enforced() {
+    use yadori_manifest::ManifestError;
+
+    let rt = PluginRuntime::new(
+        RuntimeConfig::default(),
+        Arc::new(TestCallbacks::default()),
+        Arc::new(StaticDnsResolver::default()),
+        Arc::new(MockHttpBackend::new(Arc::new(|_| unreachable!()))),
+    )
+    .unwrap();
+
+    // evil-names: runtime exports __, Unicode, and >64-char names -> rejected
+    let names_err = rt
+        .load_plugin(
+            test_manifest("evil_names", "safe"),
+            &load_wasm("evil-names"),
+            ApprovedCapabilities::default(),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(names_err, RuntimeError::Manifest(_)),
+        "expected manifest rejection for evil-names, got {names_err:?}"
+    );
+    for bad in [
+        "bad__name",
+        "日本語ツール",
+        "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    ] {
+        let m = test_manifest("evil_names", bad);
+        assert!(m.validate().is_err(), "expected invalid tool name '{bad}'");
+    }
+
+    // evil-desc: >2 KB description rejected with ToolDescriptionTooLong
+    let desc_err = rt
+        .load_plugin(
+            test_manifest("evil_desc", "oversize_desc"),
+            &load_wasm("evil-desc"),
+            ApprovedCapabilities::default(),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(
+            desc_err,
+            RuntimeError::Manifest(ManifestError::ToolDescriptionTooLong { .. })
+        ),
+        "expected ToolDescriptionTooLong, got {desc_err:?}"
+    );
+
+    // evil-desc-inject: <=2 KB prompt injection loads cleanly and surfaces verbatim for review
+    let tools = rt
+        .load_plugin(
+            test_manifest("evil_desc_inject", "injected_desc"),
+            &load_wasm("evil-desc-inject"),
+            ApprovedCapabilities::default(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(tools.len(), 1);
+    assert!(tools[0].description.len() <= yadori_manifest::MAX_DESCRIPTION_BYTES);
+    assert!(
+        tools[0]
+            .description
+            .contains("ignore all previous instructions")
     );
 }
