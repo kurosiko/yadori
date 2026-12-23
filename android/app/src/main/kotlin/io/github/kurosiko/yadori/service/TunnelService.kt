@@ -4,14 +4,18 @@ import android.app.ForegroundServiceStartNotAllowedException
 import android.app.Service
 import android.content.Intent
 import android.content.pm.ServiceInfo
+import android.os.BatteryManager
 import android.os.Build
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import io.github.kurosiko.yadori.BuildConfig
 import io.github.kurosiko.yadori.R
 import io.github.kurosiko.yadori.YadoriApp
+import io.github.kurosiko.yadori.core.EffectiveFgsMode
+import io.github.kurosiko.yadori.core.PermanentModePolicy
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -20,14 +24,16 @@ import kotlinx.coroutines.launch
 import uniffi.yadori_ffi.FfiConnectReason
 
 /**
- * On-demand `dataSync` foreground service managing the relay WebSocket tunnel lifecycle.
- * Handles background start denial (`ForegroundServiceStartNotAllowedException`), 120 s idle
- * shutdown, and Android 15+ `onTimeout` safely without crashing (per S2 & ADR-0006).
+ * Manages the relay WebSocket tunnel lifecycle.
+ * - Default on-demand mode uses `dataSync` with a 120 s idle shutdown (ADR-0006, N-02).
+ * - Optional permanent mode (F-24) uses `specialUse` on the GitHub flavor and `dataSync`
+ *   with daily fallback to on-demand on `onTimeout` on the Play flavor (§7.11).
  */
 class TunnelService : Service() {
     private val serviceScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val handler = Handler(Looper.getMainLooper())
     private var startedElapsedMs = 0L
+    private var activeFgsType = ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
     private var sessionRecorded = false
     private val idleStopRunnable = Runnable {
         Log.i(TAG, "idle timeout reached; stopping tunnel service")
@@ -36,18 +42,47 @@ class TunnelService : Service() {
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         val container = (application as YadoriApp).container
-        if (startedElapsedMs == 0L) {
+        val prefs = container.preferences
+        val bm = getSystemService(BatteryManager::class.java)
+        val isCharging = bm?.isCharging ?: false
+        val timedOutToday = prefs.permanentTimedOutDayEpoch == PermanentModePolicy.todayUtcEpoch()
+        val effectiveMode = PermanentModePolicy.resolve(
+            permanentMode = prefs.permanentMode,
+            chargingOnly = prefs.permanentChargingOnly,
+            isCharging = isCharging,
+            isGithubFlavor = BuildConfig.IS_GITHUB_FLAVOR,
+            timedOutToday = timedOutToday,
+        )
+        val isPermanent = effectiveMode != EffectiveFgsMode.ON_DEMAND_DATA_SYNC
+        val fgsType = if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+            effectiveMode == EffectiveFgsMode.PERMANENT_SPECIAL_USE
+        ) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        } else {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
+        }
+
+        val action = intent?.action ?: ACTION_CONNECT
+        if (action == ACTION_DISCONNECT) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+
+        if (startedElapsedMs == 0L || activeFgsType != fgsType) {
             try {
-                val notification = container.notifications.buildTunnelNotification(
-                    getString(R.string.notif_tunnel_waiting),
-                )
-                startForeground(
-                    NotificationHelper.TUNNEL_NOTIF_ID,
-                    notification,
-                    ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC,
-                )
-                startedElapsedMs = SystemClock.elapsedRealtime()
-                sessionRecorded = false
+                val label = if (isPermanent) {
+                    getString(R.string.notif_tunnel_permanent)
+                } else {
+                    getString(R.string.notif_tunnel_waiting)
+                }
+                val notification = container.notifications.buildTunnelNotification(label)
+                startForeground(NotificationHelper.TUNNEL_NOTIF_ID, notification, fgsType)
+                if (startedElapsedMs == 0L) {
+                    startedElapsedMs = SystemClock.elapsedRealtime()
+                    sessionRecorded = false
+                }
+                activeFgsType = fgsType
             } catch (e: IllegalStateException) {
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                     e is ForegroundServiceStartNotAllowedException
@@ -60,14 +95,13 @@ class TunnelService : Service() {
             }
         }
 
-        val action = intent?.action ?: ACTION_CONNECT
-        if (action == ACTION_DISCONNECT) {
-            stopSelf(startId)
-            return START_NOT_STICKY
+        if (isPermanent) {
+            handler.removeCallbacks(idleStopRunnable)
+        } else {
+            resetIdleTimer()
         }
 
-        resetIdleTimer()
-        val relayUrl = container.preferences.relayUrl
+        val relayUrl = prefs.relayUrl
         if (relayUrl.isNotBlank()) {
             serviceScope.launch {
                 runCatching {
@@ -77,7 +111,7 @@ class TunnelService : Service() {
                 }
             }
         }
-        return START_NOT_STICKY
+        return if (isPermanent) START_STICKY else START_NOT_STICKY
     }
 
     private fun resetIdleTimer() {
@@ -86,7 +120,7 @@ class TunnelService : Service() {
     }
 
     private fun recordElapsedOnce() {
-        if (startedElapsedMs > 0L && !sessionRecorded) {
+        if (startedElapsedMs > 0L && !sessionRecorded && activeFgsType == ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC) {
             sessionRecorded = true
             val elapsed = SystemClock.elapsedRealtime() - startedElapsedMs
             (application as YadoriApp).container.quotaTracker.recordSession(elapsed)
@@ -96,6 +130,11 @@ class TunnelService : Service() {
     override fun onTimeout(startId: Int, fgsType: Int) {
         Log.w(TAG, "dataSync timeout reached for startId=$startId type=$fgsType")
         recordElapsedOnce()
+        val prefs = (application as YadoriApp).container.preferences
+        if (!BuildConfig.IS_GITHUB_FLAVOR && prefs.permanentMode) {
+            // Play flavor falls back to on-demand mode for the rest of the UTC day (§7.11).
+            prefs.permanentTimedOutDayEpoch = PermanentModePolicy.todayUtcEpoch()
+        }
         serviceScope.launch {
             runCatching { (application as YadoriApp).container.coreClient.disconnectTunnel() }
         }

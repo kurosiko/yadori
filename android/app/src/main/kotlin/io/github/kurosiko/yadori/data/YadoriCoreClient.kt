@@ -126,6 +126,18 @@ class AppPreferences(context: Context) {
         get() = prefs.getLong(KEY_FGS_ELAPSED_MS, 0L)
         set(value) { prefs.edit().putLong(KEY_FGS_ELAPSED_MS, value).apply() }
 
+    var permanentMode: Boolean
+        get() = prefs.getBoolean(KEY_PERMANENT_MODE, false)
+        set(value) { prefs.edit().putBoolean(KEY_PERMANENT_MODE, value).apply() }
+
+    var permanentChargingOnly: Boolean
+        get() = prefs.getBoolean(KEY_PERMANENT_CHARGING_ONLY, false)
+        set(value) { prefs.edit().putBoolean(KEY_PERMANENT_CHARGING_ONLY, value).apply() }
+
+    var permanentTimedOutDayEpoch: Long
+        get() = prefs.getLong(KEY_PERMANENT_TIMED_OUT_DAY, -1L)
+        set(value) { prefs.edit().putLong(KEY_PERMANENT_TIMED_OUT_DAY, value).apply() }
+
     companion object {
         private const val KEY_RELAY_URL = "relay_url"
         private const val KEY_USE_PULLEY = "use_pulley"
@@ -133,5 +145,8 @@ class AppPreferences(context: Context) {
         private const val KEY_FCM_TOKEN = "fcm_token"
         private const val KEY_FGS_DAY = "fgs_day"
         private const val KEY_FGS_ELAPSED_MS = "fgs_elapsed_ms"
+        private const val KEY_PERMANENT_MODE = "permanent_mode"
+        private const val KEY_PERMANENT_CHARGING_ONLY = "permanent_charging_only"
+        private const val KEY_PERMANENT_TIMED_OUT_DAY = "permanent_timed_out_day"
     }
 }

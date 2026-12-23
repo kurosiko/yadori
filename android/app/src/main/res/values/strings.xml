@@ -94,6 +94,7 @@
     <string name="notif_channel_plugins">Plugin notifications</string>
     <string name="notif_tunnel_title">Yadori relay tunnel</string>
     <string name="notif_tunnel_waiting">Waiting for MCP requests</string>
+    <string name="notif_tunnel_permanent">Always-on relay tunnel active</string>
     <string name="notif_tunnel_running">Executing %1$s</string>
     <string name="notif_consent_title">Authorization requested (%1$s)</string>
     <string name="notif_consent_body">%1$s requested access to profile %2$s</string>
@@ -177,4 +178,10 @@
     <string name="audit_exported">Exported audit JSONL</string>
     <string name="audit_export_failed">Failed to export audit JSONL: %1$s</string>
     <string name="package_read_failed">Failed to read package file: %1$s</string>
+
+    <string name="section_connection_mode">Connection mode</string>
+    <string name="permanent_mode_label">Permanent mode (always connected)</string>
+    <string name="permanent_charging_only_label">Only while charging</string>
+    <string name="permanent_mode_desc_github">Uses a specialUse foreground service to keep the tunnel connected without the 6-hour dataSync cap. Default is on-demand (zero standby network).</string>
+    <string name="permanent_mode_desc_play">Uses a dataSync foreground service and automatically falls back to on-demand mode for the rest of the day when Android enforces the 6-hour limit.</string>
 </resources>

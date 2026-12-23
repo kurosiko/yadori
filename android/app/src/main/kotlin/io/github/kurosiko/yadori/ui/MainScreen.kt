@@ -60,6 +60,8 @@ fun MainScreen(
     val pendingApprovals by container.platformBridge.pendingApprovals.collectAsState()
     var selectedTab by remember { mutableIntStateOf(0) }
     var showDevMenu by remember { mutableStateOf(false) }
+    var permanentMode by remember { mutableStateOf(container.preferences.permanentMode) }
+    var permanentChargingOnly by remember { mutableStateOf(container.preferences.permanentChargingOnly) }
 
     val tabs = listOf(
         NavTab(R.string.tab_home, Icons.Filled.Home),
@@ -187,6 +189,29 @@ fun MainScreen(
             when (selectedTab) {
                 0 -> HomeScreen(
                     state = state,
+                    permanentMode = permanentMode,
+                    permanentChargingOnly = permanentChargingOnly,
+                    onSetPermanentMode = { enabled ->
+                        permanentMode = enabled
+                        container.preferences.permanentMode = enabled
+                        if (container.preferences.relayUrl.isNotBlank()) {
+                            if (enabled) {
+                                context.startForegroundService(
+                                    Intent(context, TunnelService::class.java)
+                                        .setAction(TunnelService.ACTION_CONNECT),
+                                )
+                            } else {
+                                context.startService(
+                                    Intent(context, TunnelService::class.java)
+                                        .setAction(TunnelService.ACTION_CONNECT),
+                                )
+                            }
+                        }
+                    },
+                    onSetPermanentChargingOnly = { enabled ->
+                        permanentChargingOnly = enabled
+                        container.preferences.permanentChargingOnly = enabled
+                    },
                     onConnect = {
                         val relayUrl = container.preferences.relayUrl
                         if (relayUrl.isBlank()) {

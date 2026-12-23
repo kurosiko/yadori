@@ -17,8 +17,10 @@ import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
@@ -31,6 +33,10 @@ import uniffi.yadori_ffi.FfiApprovalDecision
 @Composable
 fun HomeScreen(
     state: YadoriUiState,
+    permanentMode: Boolean = false,
+    permanentChargingOnly: Boolean = false,
+    onSetPermanentMode: (Boolean) -> Unit = {},
+    onSetPermanentChargingOnly: (Boolean) -> Unit = {},
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
     onAddConnection: () -> Unit,
@@ -117,6 +123,59 @@ fun HomeScreen(
                     req = req,
                     onResolve = { decision -> onResolveApproval(req.id, decision) },
                 )
+            }
+        }
+
+        item {
+            Card(modifier = Modifier.fillMaxWidth()) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    Text(
+                        text = stringResource(R.string.section_connection_mode),
+                        style = MaterialTheme.typography.titleSmall,
+                    )
+                    androidx.compose.foundation.layout.Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.permanent_mode_label),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Switch(
+                            checked = permanentMode,
+                            onCheckedChange = onSetPermanentMode,
+                        )
+                    }
+                    androidx.compose.foundation.layout.Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Text(
+                            text = stringResource(R.string.permanent_charging_only_label),
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        Switch(
+                            checked = permanentChargingOnly,
+                            enabled = permanentMode,
+                            onCheckedChange = onSetPermanentChargingOnly,
+                        )
+                    }
+                    Text(
+                        text = if (BuildConfig.IS_GITHUB_FLAVOR) {
+                            stringResource(R.string.permanent_mode_desc_github)
+                        } else {
+                            stringResource(R.string.permanent_mode_desc_play)
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                }
             }
         }
 
