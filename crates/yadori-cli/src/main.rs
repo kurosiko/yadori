@@ -3,16 +3,26 @@ use std::io::Write as _;
 use std::net::IpAddr;
 use std::path::{Path, PathBuf};
 use std::process::Command;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex};
 
+use aes_gcm::aead::{Aead as _, KeyInit as _};
+use aes_gcm::{Aes256Gcm, Nonce};
 use anyhow::{Context as _, Result, bail};
 use base64::Engine as _;
 use base64::engine::general_purpose::STANDARD as BASE64;
 use bytes::Bytes;
-use clap::{Parser, Subcommand};
+use clap::{Parser, Subcommand, ValueEnum};
 use http::{Response, StatusCode};
+use p256::ecdsa::signature::Signer as _;
+use p256::ecdsa::{Signature, SigningKey};
 use serde::Deserialize;
+use serde_json::{Value, json};
+use yadori_core::{
+    ApprovalDecision, ApprovalRequest, ConsentRequest, CoreConfig, CoreEvent, PermissionDecisions,
+    Platform, UserNotification, YadoriCore,
+};
 use yadori_manifest::is_valid_plugin_id;
+use yadori_mcp::{McpDispatcher, SessionInfo};
 use yadori_package::{
     ICON_FILE, MANIFEST_FILE, README_FILE, SigningKeyPair, VerificationMode, pack_package,
     read_and_verify_package,
@@ -20,7 +30,7 @@ use yadori_package::{
 use yadori_runtime::{
     ApprovedCapabilities, CallContext, CancelHandle, DnsResolver, ExecutionMode,
     HickoryDnsResolver, HostCallbacks, HttpBackend, MockHttpBackend, PluginRuntime,
-    ReqwestHttpBackend, RuntimeConfig, StaticDnsResolver, WitLogLevel,
+    ReqwestHttpBackend, RuntimeConfig, StaticDnsResolver, WitLogLevel, inspect_wasm_interfaces,
 };
 use zeroize::Zeroizing;
 
@@ -43,6 +53,45 @@ enum Commands {
         #[command(subcommand)]
         action: PluginCommands,
     },
+    /// Diagnostic and replay commands.
+    Debug {
+        #[command(subcommand)]
+        action: DebugCommands,
+    },
+}
+
+#[derive(Subcommand)]
+enum DebugCommands {
+    /// Replay recorded `req` frames from a JSONL file against core or a relay endpoint.
+    Replay {
+        file: PathBuf,
+        #[arg(long, value_enum)]
+        target: ReplayTarget,
+        #[arg(long)]
+        url: Option<String>,
+        #[arg(long)]
+        token: Option<String>,
+        #[arg(long)]
+        data_dir: Option<PathBuf>,
+        #[arg(long, default_value = "default")]
+        profile: String,
+        #[arg(long = "plugin")]
+        plugins: Vec<PathBuf>,
+        #[arg(long)]
+        allow_unsigned: bool,
+        #[arg(long)]
+        grant_all_plugin_permissions: bool,
+        #[arg(long)]
+        auto_approve: bool,
+        #[arg(long)]
+        pulley: bool,
+    },
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, ValueEnum)]
+enum ReplayTarget {
+    Core,
+    Relay,
 }
 
 #[derive(Subcommand)]
@@ -68,7 +117,15 @@ enum PluginCommands {
         #[arg(long)]
         key: Option<PathBuf>,
     },
-    /// Inspect manifest, signature, warnings, and static WASM imports of a .yadori package.
+    /// Sign (or re-sign) an existing .yadori package with an Ed25519 key.
+    Sign {
+        file: PathBuf,
+        #[arg(long)]
+        key: PathBuf,
+        #[arg(long)]
+        out: Option<PathBuf>,
+    },
+    /// Inspect manifest, signature, warnings, and static WASM imports/exports of a .yadori package.
     Inspect {
         file: PathBuf,
         #[arg(long)]
@@ -179,6 +236,7 @@ async fn main() -> Result<()> {
                 out,
                 key,
             } => cmd_plugin_pack(&plugin_dir, &wasm, &out, key.as_deref()),
+            PluginCommands::Sign { file, key, out } => cmd_plugin_sign(&file, &key, out.as_deref()),
             PluginCommands::Inspect {
                 file,
                 allow_unsigned,
@@ -210,6 +268,36 @@ async fn main() -> Result<()> {
                     &secrets,
                     &config,
                     http_mock.as_deref(),
+                )
+                .await
+            }
+        },
+        Commands::Debug { action } => match action {
+            DebugCommands::Replay {
+                file,
+                target,
+                url,
+                token,
+                data_dir,
+                profile,
+                plugins,
+                allow_unsigned,
+                grant_all_plugin_permissions,
+                auto_approve,
+                pulley,
+            } => {
+                cmd_debug_replay(
+                    &file,
+                    target,
+                    url.as_deref(),
+                    token.as_deref(),
+                    data_dir.as_deref(),
+                    &profile,
+                    &plugins,
+                    allow_unsigned,
+                    grant_all_plugin_permissions,
+                    auto_approve,
+                    pulley,
                 )
                 .await
             }
@@ -323,20 +411,47 @@ fn cmd_plugin_pack(
         }
     }
     let signer = match key_path {
-        Some(path) => {
-            let text = Zeroizing::new(std::fs::read_to_string(path)?);
-            let raw = Zeroizing::new(BASE64.decode(text.trim())?);
-            let arr: [u8; 32] = raw
-                .as_slice()
-                .try_into()
-                .map_err(|_| anyhow::anyhow!("signing key must decode to 32 bytes"))?;
-            Some(SigningKeyPair::from_secret_bytes(arr))
-        }
+        Some(path) => Some(load_signing_key(path)?),
         None => None,
     };
     let pkg = pack_package(&files, signer.as_ref())?;
     std::fs::write(out, &pkg)?;
     println!("packed {} ({} bytes)", out.display(), pkg.len());
+    Ok(())
+}
+
+fn load_signing_key(path: &Path) -> Result<SigningKeyPair> {
+    let text = Zeroizing::new(std::fs::read_to_string(path)?);
+    let raw = Zeroizing::new(BASE64.decode(text.trim())?);
+    let arr: [u8; 32] = raw
+        .as_slice()
+        .try_into()
+        .map_err(|_| anyhow::anyhow!("signing key must decode to 32 bytes"))?;
+    Ok(SigningKeyPair::from_secret_bytes(arr))
+}
+
+fn cmd_plugin_sign(file: &Path, key_path: &Path, out: Option<&Path>) -> Result<()> {
+    let bytes = std::fs::read(file)?;
+    let verified = read_and_verify_package(&bytes, VerificationMode::AllowUnsignedDev)?;
+    let signer = load_signing_key(key_path)?;
+    let signed = pack_package(&verified.files, Some(&signer))?;
+
+    let dest = out.unwrap_or(file);
+    let parent = dest
+        .parent()
+        .filter(|p| !p.as_os_str().is_empty())
+        .unwrap_or_else(|| Path::new("."));
+    std::fs::create_dir_all(parent)?;
+    let tmp_name = format!(
+        ".{}.sign.tmp",
+        dest.file_name().and_then(|n| n.to_str()).unwrap_or("pkg")
+    );
+    let tmp_path = parent.join(tmp_name);
+    std::fs::write(&tmp_path, &signed)?;
+    std::fs::rename(&tmp_path, dest)?;
+
+    println!("signed {} ({} bytes)", dest.display(), signed.len());
+    println!("fingerprint_sha256: {}", signer.fingerprint_sha256());
     Ok(())
 }
 
@@ -348,12 +463,16 @@ async fn cmd_plugin_inspect(file: &Path, allow_unsigned: bool) -> Result<()> {
         VerificationMode::RequireSignature
     };
     let verified = read_and_verify_package(&bytes, mode)?;
+    let interfaces =
+        inspect_wasm_interfaces(&verified.wasm_bytes).map_err(|e| anyhow::anyhow!(e))?;
     let out = serde_json::json!({
         "id": verified.manifest.id,
         "name": verified.manifest.name,
         "version": verified.manifest.version.to_string(),
         "publisher_fingerprint": verified.publisher_fingerprint,
         "wasm_sha256": verified.wasm_sha256,
+        "imports": interfaces.imports,
+        "exports": interfaces.exports,
         "permissions": verified.manifest.permissions,
         "secrets": verified.manifest.secrets,
         "tools": verified.manifest.tools,
@@ -461,4 +580,311 @@ async fn cmd_plugin_run(
         .await?;
     println!("{}", serde_json::to_string_pretty(&outcome.result)?);
     Ok(())
+}
+
+struct ReplayPlatform {
+    signing_key: SigningKey,
+    seal_key: Zeroizing<[u8; 32]>,
+    auto_approve: bool,
+    core: Mutex<Option<Arc<YadoriCore>>>,
+}
+
+impl ReplayPlatform {
+    fn new_ephemeral(auto_approve: bool) -> Result<Self> {
+        let mut sign_bytes = Zeroizing::new([0u8; 32]);
+        rand::fill(sign_bytes.as_mut());
+        let signing_key = SigningKey::from_bytes((&*sign_bytes).into())
+            .context("failed to initialize ephemeral P-256 signing key")?;
+        let mut seal_key = Zeroizing::new([0u8; 32]);
+        rand::fill(seal_key.as_mut());
+        Ok(Self {
+            signing_key,
+            seal_key,
+            auto_approve,
+            core: Mutex::new(None),
+        })
+    }
+}
+
+impl Platform for ReplayPlatform {
+    fn device_public_key(&self) -> Vec<u8> {
+        self.signing_key
+            .verifying_key()
+            .to_sec1_point(false)
+            .as_bytes()
+            .to_vec()
+    }
+
+    fn sign(&self, data: &[u8]) -> Result<Vec<u8>, String> {
+        let sig: Signature = self.signing_key.sign(data);
+        Ok(sig.to_bytes().to_vec())
+    }
+
+    fn seal(&self, plaintext: &[u8]) -> Result<Vec<u8>, String> {
+        let cipher = Aes256Gcm::new((&*self.seal_key).into());
+        let mut nonce_bytes = [0u8; 12];
+        rand::fill(&mut nonce_bytes);
+        let nonce = Nonce::from(nonce_bytes);
+        let ciphertext = cipher
+            .encrypt(&nonce, plaintext)
+            .map_err(|e| format!("AES-GCM encrypt failed: {e}"))?;
+        let mut out = Vec::with_capacity(12 + ciphertext.len());
+        out.extend_from_slice(&nonce_bytes);
+        out.extend_from_slice(&ciphertext);
+        Ok(out)
+    }
+
+    fn open(&self, sealed: &[u8]) -> Result<Zeroizing<Vec<u8>>, String> {
+        if sealed.len() < 12 {
+            return Err("sealed blob too short".into());
+        }
+        let cipher = Aes256Gcm::new((&*self.seal_key).into());
+        let nonce_arr: [u8; 12] = sealed[..12]
+            .try_into()
+            .map_err(|_| "invalid nonce length".to_string())?;
+        let plain = cipher
+            .decrypt(&Nonce::from(nonce_arr), &sealed[12..])
+            .map_err(|e| format!("AES-GCM decrypt failed: {e}"))?;
+        Ok(Zeroizing::new(plain))
+    }
+
+    fn notify(&self, n: UserNotification) -> Result<(), String> {
+        eprintln!("[replay:notify] {}: {}", n.title, n.body);
+        Ok(())
+    }
+
+    fn request_approval(&self, req: ApprovalRequest) {
+        if let Some(core) = self.core.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+            let decision = if self.auto_approve {
+                ApprovalDecision::AllowOnce
+            } else {
+                ApprovalDecision::Deny
+            };
+            core.resolve_approval(&req.id, decision);
+        }
+    }
+
+    fn request_consent(&self, req: ConsentRequest) {
+        if let Some(core) = self.core.lock().unwrap_or_else(|e| e.into_inner()).clone() {
+            core.resolve_consent(&req.id, false);
+        }
+    }
+
+    fn on_event(&self, _ev: CoreEvent) {}
+}
+
+fn is_redacted_body(body: &Value) -> bool {
+    let Some(obj) = body.as_object() else {
+        return false;
+    };
+    obj.contains_key("sha256")
+        && obj.contains_key("bytes")
+        && !obj.contains_key("jsonrpc")
+        && !obj.contains_key("method")
+}
+
+struct ReplayFrame {
+    id: Option<String>,
+    body: Value,
+}
+
+fn load_replay_frames(path: &Path) -> Result<Vec<ReplayFrame>> {
+    let content = std::fs::read_to_string(path)
+        .with_context(|| format!("failed to read frames file {}", path.display()))?;
+    let mut frames = Vec::new();
+    for (idx, line) in content.lines().enumerate() {
+        let trimmed = line.trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let entry: Value = serde_json::from_str(trimmed)
+            .with_context(|| format!("invalid JSON at line {}", idx + 1))?;
+        if entry.get("dir").and_then(Value::as_str) != Some("in")
+            || entry.get("t").and_then(Value::as_str) != Some("req")
+        {
+            continue;
+        }
+        let req_id = entry
+            .get("id")
+            .or_else(|| entry.pointer("/frame/id"))
+            .and_then(Value::as_str)
+            .map(str::to_string);
+        let Some(body) = entry.pointer("/frame/body") else {
+            eprintln!(
+                "[replay] skipping line {}: missing frame.body (re-record with --record-bodies)",
+                idx + 1
+            );
+            continue;
+        };
+        if is_redacted_body(body) {
+            eprintln!(
+                "[replay] skipping redacted req frame at line {} (id={}): body was hashed; re-record with --record-bodies",
+                idx + 1,
+                req_id.as_deref().unwrap_or("-")
+            );
+            continue;
+        }
+        frames.push(ReplayFrame {
+            id: req_id,
+            body: body.clone(),
+        });
+    }
+    Ok(frames)
+}
+
+#[allow(clippy::too_many_arguments)]
+async fn cmd_debug_replay(
+    file: &Path,
+    target: ReplayTarget,
+    url: Option<&str>,
+    token: Option<&str>,
+    data_dir: Option<&Path>,
+    profile: &str,
+    plugins: &[PathBuf],
+    allow_unsigned: bool,
+    grant_all_plugin_permissions: bool,
+    auto_approve: bool,
+    pulley: bool,
+) -> Result<()> {
+    let frames = load_replay_frames(file)?;
+    match target {
+        ReplayTarget::Core => {
+            let temp_dir = if data_dir.is_none() {
+                Some(tempfile::tempdir()?)
+            } else {
+                None
+            };
+            let resolved_dir = data_dir
+                .map(Path::to_path_buf)
+                .unwrap_or_else(|| temp_dir.as_ref().unwrap().path().to_path_buf());
+            std::fs::create_dir_all(&resolved_dir)?;
+
+            let platform = Arc::new(ReplayPlatform::new_ephemeral(auto_approve)?);
+            let cfg = CoreConfig {
+                data_dir: resolved_dir,
+                execution_mode: if pulley {
+                    ExecutionMode::Pulley
+                } else {
+                    ExecutionMode::Cranelift
+                },
+                verification_mode: if allow_unsigned {
+                    VerificationMode::AllowUnsignedDev
+                } else {
+                    VerificationMode::RequireSignature
+                },
+                ..Default::default()
+            };
+            let core = YadoriCore::new(cfg, platform.clone())?;
+            *platform.core.lock().unwrap_or_else(|e| e.into_inner()) = Some(Arc::clone(&core));
+            core.start().await?;
+            let prof = core.upsert_profile(profile, profile, profile)?;
+            if !plugins.is_empty() {
+                let decisions = PermissionDecisions {
+                    network: grant_all_plugin_permissions,
+                    storage: grant_all_plugin_permissions,
+                    notifications: grant_all_plugin_permissions,
+                };
+                let mut assigned = prof.plugin_ids.clone();
+                for path in plugins {
+                    let pkg = std::fs::read(path)
+                        .with_context(|| format!("failed to read plugin {}", path.display()))?;
+                    let info = core.install_package_direct(&pkg, decisions).await?;
+                    if !assigned.contains(&info.id) {
+                        assigned.push(info.id);
+                    }
+                }
+                core.set_profile_plugins(&prof.id, &assigned)?;
+            }
+            let grant = core.create_grant(
+                "replay",
+                Some("yadori-debug-replay".into()),
+                profile,
+                vec!["tools:read".into(), "tools:write".into()],
+                3600,
+            )?;
+            let session = SessionInfo {
+                client_id: "replay".into(),
+                grant_id: grant.id,
+                profile: profile.to_string(),
+                locale: "en".into(),
+            };
+            let dispatcher =
+                McpDispatcher::new(Arc::clone(&core) as Arc<dyn yadori_mcp::McpBackend>);
+            for frame in frames {
+                if let Some(resp) = dispatcher
+                    .handle_message_with_request_id(&frame.body, &session, frame.id, None)
+                    .await
+                {
+                    println!("{}", serde_json::to_string(&resp)?);
+                }
+            }
+            core.stop().await;
+            Ok(())
+        }
+        ReplayTarget::Relay => {
+            let Some(endpoint) = url else {
+                bail!("--url is required when --target relay");
+            };
+            let client = reqwest::Client::new();
+            let init_body = json!({
+                "jsonrpc": "2.0",
+                "id": "replay-init",
+                "method": "initialize",
+                "params": {
+                    "protocolVersion": "2025-11-25",
+                    "capabilities": {},
+                    "clientInfo": { "name": "yadori-debug-replay", "version": env!("CARGO_PKG_VERSION") }
+                }
+            });
+            let mut init_req = client
+                .post(endpoint)
+                .header("Accept", "application/json, text/event-stream")
+                .json(&init_body);
+            if let Some(tok) = token {
+                init_req = init_req.bearer_auth(tok);
+            }
+            let init_res = init_req.send().await.context("initialize request failed")?;
+            let status = init_res.status();
+            let session_id = init_res
+                .headers()
+                .get("mcp-session-id")
+                .and_then(|v| v.to_str().ok())
+                .map(str::to_string);
+            if !status.is_success() {
+                let err_text = init_res.text().await.unwrap_or_default();
+                bail!("relay initialize failed with HTTP {status}: {err_text}");
+            }
+            let Some(sid) = session_id else {
+                bail!("relay initialize response missing Mcp-Session-Id header");
+            };
+
+            let mut initialized_req = client
+                .post(endpoint)
+                .header("Mcp-Session-Id", &sid)
+                .header("Accept", "application/json, text/event-stream")
+                .json(&json!({
+                    "jsonrpc": "2.0",
+                    "method": "notifications/initialized"
+                }));
+            if let Some(tok) = token {
+                initialized_req = initialized_req.bearer_auth(tok);
+            }
+            let _ = initialized_req.send().await;
+
+            for frame in frames {
+                let mut req = client
+                    .post(endpoint)
+                    .header("Mcp-Session-Id", &sid)
+                    .header("Accept", "application/json, text/event-stream")
+                    .json(&frame.body);
+                if let Some(tok) = token {
+                    req = req.bearer_auth(tok);
+                }
+                let res = req.send().await.context("replay request failed")?;
+                let text = res.text().await.unwrap_or_default();
+                println!("{}", text.trim());
+            }
+            Ok(())
+        }
+    }
 }

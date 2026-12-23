@@ -16,6 +16,7 @@ pub struct CoreConfig {
     pub ask_timeout: Duration,
     pub rate_limit_per_min: usize,
     pub audit_retention_days: u32,
+    pub debug_info: bool,
 }
 
 impl Default for CoreConfig {
@@ -27,6 +28,7 @@ impl Default for CoreConfig {
             ask_timeout: Duration::from_secs(DEFAULT_ASK_TIMEOUT_SECS),
             rate_limit_per_min: yadori_policy::DEFAULT_RATE_LIMIT_MAX,
             audit_retention_days: 30,
+            debug_info: false,
         }
     }
 }

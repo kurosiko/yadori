@@ -27,6 +27,35 @@ android {
         buildConfig = true
     }
 
+    val releaseKeystorePath = System.getenv("YADORI_KEYSTORE_PATH")
+    val releaseKeystorePassword = System.getenv("YADORI_KEYSTORE_PASSWORD")
+    val releaseKeyAlias = System.getenv("YADORI_KEY_ALIAS")
+    val releaseKeyPassword = System.getenv("YADORI_KEY_PASSWORD")
+    val hasReleaseSigning = !releaseKeystorePath.isNullOrBlank() &&
+        !releaseKeystorePassword.isNullOrBlank() &&
+        !releaseKeyAlias.isNullOrBlank() &&
+        !releaseKeyPassword.isNullOrBlank() &&
+        file(releaseKeystorePath).isFile
+
+    signingConfigs {
+        if (hasReleaseSigning) {
+            create("release") {
+                storeFile = file(releaseKeystorePath!!)
+                storePassword = releaseKeystorePassword
+                keyAlias = releaseKeyAlias
+                keyPassword = releaseKeyPassword
+            }
+        }
+    }
+
+    buildTypes {
+        getByName("release") {
+            if (hasReleaseSigning) {
+                signingConfig = signingConfigs.getByName("release")
+            }
+        }
+    }
+
     flavorDimensions += "distribution"
     productFlavors {
         create("github") {

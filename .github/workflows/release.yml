@@ -29,9 +29,28 @@ jobs:
         env:
           ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/30.0.16248370
         run: ./scripts/build-android-libs.sh --release --keep-symbols dist/symbols
+      - name: Decode optional Android release keystore
+        id: keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "${ANDROID_KEYSTORE_BASE64}" ]; then
+            ks="${RUNNER_TEMP}/yadori-release.jks"
+            printf '%s' "${ANDROID_KEYSTORE_BASE64}" | base64 -d > "${ks}"
+            chmod 600 "${ks}"
+            echo "keystore_path=${ks}" >> "${GITHUB_OUTPUT}"
+          fi
       - name: Build release APKs
         working-directory: android
+        env:
+          YADORI_KEYSTORE_PATH: ${{ steps.keystore.outputs.keystore_path }}
+          YADORI_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          YADORI_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          YADORI_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
         run: ./gradlew --no-daemon assembleGithubRelease assemblePlayRelease
+      - name: Clean up temporary release keystore
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/yadori-release.jks"
       - name: Collect artifacts and checksums
         run: |
           mkdir -p dist/release

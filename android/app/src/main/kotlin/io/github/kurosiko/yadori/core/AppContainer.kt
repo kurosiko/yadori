@@ -23,11 +23,15 @@ import uniffi.yadori_ffi.uniffiEnsureInitialized
 import java.io.File
 
 class AppContainer(private val context: Context) {
-    private val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    internal val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     val debugLogBuffer = DebugLogBuffer()
     val preferences = AppPreferences(context)
     val notifications = NotificationHelper(context)
     val keystore = AndroidKeystoreManager()
+    val tunnelCoordinator = TunnelCoordinator(
+        clientProvider = { coreClient },
+        debugLog = debugLogBuffer,
+    )
     val platformBridge = PlatformBridge(
         crypto = keystore,
         notifications = notifications,

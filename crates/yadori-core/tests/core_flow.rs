@@ -295,3 +295,96 @@ async fn end_to_end_core_install_policy_ask_deny_and_audit() {
     assert_eq!(audit.len(), 5);
     assert!(audit.iter().all(|e| e.args_preview.is_none()));
 }
+
+#[tokio::test]
+async fn catalog_enforces_global_deny_precedence_and_n01_latency() {
+    let dir = tempfile::tempdir().unwrap();
+    let platform = Arc::new(FakePlatform::new(ApprovalDecision::Deny));
+    let dns = Arc::new(StaticDnsResolver::default());
+    let http = Arc::new(MockHttpBackend::new(Arc::new(|_| unreachable!())));
+    let cfg = CoreConfig {
+        data_dir: dir.path().to_path_buf(),
+        verification_mode: VerificationMode::RequireSignature,
+        ..Default::default()
+    };
+    let core = YadoriCore::new_with_backends(cfg, platform.clone(), dns, http).unwrap();
+    *platform.core.lock().unwrap() = Some(Arc::clone(&core));
+    core.start().await.unwrap();
+
+    let hello_manifest = include_str!("../../../plugins/hello/manifest.json");
+    let hello_pkg = pack_signed(hello_manifest, load_plugin_wasm("hello"));
+    core.install_package_direct(&hello_pkg, PermissionDecisions::default())
+        .await
+        .unwrap();
+    core.set_profile_plugins("default", &["hello".into()])
+        .unwrap();
+
+    let grant = core
+        .create_grant(
+            "c1",
+            Some("Client".into()),
+            "default",
+            vec!["tools:read".into(), "tools:write".into()],
+            3600,
+        )
+        .unwrap();
+    let session = SessionInfo {
+        client_id: "c1".into(),
+        grant_id: grant.id.clone(),
+        profile: "default".into(),
+        locale: "en".into(),
+    };
+    let disp = McpDispatcher::new(Arc::clone(&core) as Arc<dyn yadori_mcp::McpBackend>);
+
+    // Global Deny + Profile Allow -> deny must win in both catalog and call_tool
+    core.set_tool_policy(PolicyScope::Global, "hello", "greet", PolicyRule::Deny)
+        .unwrap();
+    core.set_tool_policy(
+        PolicyScope::Profile("default".into()),
+        "hello",
+        "greet",
+        PolicyRule::Allow,
+    )
+    .unwrap();
+    let t0 = std::time::Instant::now();
+    let catalog = core.build_profile_catalog("default").unwrap();
+    let elapsed = t0.elapsed();
+    assert!(
+        catalog.tools.is_empty(),
+        "globally denied tool must not appear in profile catalog even with profile allow"
+    );
+    assert!(
+        elapsed < Duration::from_millis(50),
+        "N-01 catalog generation exceeded 50ms: {elapsed:?}"
+    );
+
+    let denied = disp
+        .handle_message(
+            &json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"hello__greet","arguments":{}}}),
+            &session,
+            None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        denied["result"]["structuredContent"]["error"]["code"],
+        "policy_denied"
+    );
+
+    // Expired Global AllowUntil(fallback=Deny) + Profile Allow -> must also be excluded from catalog
+    core.set_tool_policy(
+        PolicyScope::Global,
+        "hello",
+        "greet",
+        PolicyRule::AllowUntil {
+            expires_at: yadori_core::now_unix_secs() - 10,
+            fallback: yadori_policy::FallbackPolicy::Deny,
+        },
+    )
+    .unwrap();
+    let catalog_expired = core.build_profile_catalog("default").unwrap();
+    assert!(
+        catalog_expired.tools.is_empty(),
+        "expired global allow-until(fallback=deny) must exclude tool even with profile allow"
+    );
+}

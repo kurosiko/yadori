@@ -238,7 +238,8 @@ impl YadoriCore {
     }
 
     pub async fn connect_tunnel(self: &Arc<Self>, relay_url: &str) -> Result<String, CoreError> {
-        self.disconnect_tunnel().await;
+        let _op_guard = self.tunnel_op_lock.lock().await;
+        self.disconnect_tunnel_locked().await;
         let device_id = self
             .ensure_device_registered(relay_url, None, env!("CARGO_PKG_VERSION"))
             .await?;
@@ -270,6 +271,11 @@ impl YadoriCore {
     }
 
     pub async fn disconnect_tunnel(&self) {
+        let _op_guard = self.tunnel_op_lock.lock().await;
+        self.disconnect_tunnel_locked().await;
+    }
+
+    async fn disconnect_tunnel_locked(&self) {
         let prev = self
             .active_tunnel
             .lock()

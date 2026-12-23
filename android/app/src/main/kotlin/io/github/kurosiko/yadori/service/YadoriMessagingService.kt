@@ -42,7 +42,9 @@ class YadoriMessagingService : FirebaseMessagingService() {
         }
         try {
             startForegroundService(
-                Intent(this, TunnelService::class.java).setAction(TunnelService.ACTION_CONNECT),
+                Intent(this, TunnelService::class.java)
+                    .setAction(TunnelService.ACTION_WAKE)
+                    .putExtra(TunnelService.EXTRA_WAKE_RID, rid),
             )
         } catch (e: IllegalStateException) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
@@ -52,11 +54,6 @@ class YadoriMessagingService : FirebaseMessagingService() {
                 return
             }
             throw e
-        }
-        val container = (application as YadoriApp).container
-        scope.launch {
-            runCatching { container.coreClient.onPush(data) }
-                .onFailure { err -> Log.w(TAG, "onPush failed: ${err.javaClass.simpleName}") }
         }
     }
 

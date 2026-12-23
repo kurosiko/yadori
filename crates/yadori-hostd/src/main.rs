@@ -81,6 +81,10 @@ struct Args {
     #[arg(long)]
     pulley: bool,
 
+    /// Emit Cranelift debug info for source-level WASM debugging (e.g. lldb).
+    #[arg(long)]
+    debug_wasm: bool,
+
     /// Automatically approve `ask` policy prompts (debug only).
     #[arg(long)]
     auto_approve: bool,
@@ -715,6 +719,7 @@ async fn main() -> Result<()> {
             VerificationMode::RequireSignature
         },
         ask_timeout: Duration::from_secs(args.ask_timeout_secs),
+        debug_info: args.debug_wasm,
         ..Default::default()
     };
     let core = YadoriCore::new(config, platform.clone())?;

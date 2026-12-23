@@ -497,6 +497,7 @@ impl YadoriCoreHandle {
                 ask_timeout: Duration::from_secs(config.ask_timeout_secs),
                 rate_limit_per_min: config.rate_limit_per_min as usize,
                 audit_retention_days: config.audit_retention_days,
+                debug_info: false,
             };
             let core = YadoriCore::new(core_cfg, Arc::new(PlatformAdapter(platform)))?;
             Ok(Arc::new(Self { core, runtime }))

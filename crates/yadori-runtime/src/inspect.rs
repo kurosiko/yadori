@@ -18,6 +18,33 @@ pub enum InspectError {
     UnauthorizedCapability { import: String },
 }
 
+#[derive(Debug, Clone, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
+pub struct ComponentInterfaceSummary {
+    pub imports: Vec<String>,
+    pub exports: Vec<String>,
+}
+
+/// Compiles a WASM component just enough to enumerate its sorted import and export interfaces
+/// for diagnostic inspection (`yadori plugin inspect`).
+pub fn inspect_wasm_interfaces(wasm_bytes: &[u8]) -> Result<ComponentInterfaceSummary, String> {
+    let mut cfg = wasmtime::Config::new();
+    cfg.wasm_component_model(true);
+    let engine = Engine::new(&cfg).map_err(|e| e.to_string())?;
+    let component = Component::new(&engine, wasm_bytes).map_err(|e| e.to_string())?;
+    let ty = component.component_type();
+    let mut imports: Vec<String> = ty
+        .imports(&engine)
+        .map(|(name, _)| name.to_string())
+        .collect();
+    let mut exports: Vec<String> = ty
+        .exports(&engine)
+        .map(|(name, _)| name.to_string())
+        .collect();
+    imports.sort();
+    exports.sort();
+    Ok(ComponentInterfaceSummary { imports, exports })
+}
+
 /// Checks every component import against the baseline allowlist (including ADR-0007
 /// empty/non-inheriting `wasi:cli/*` stubs) and the intersection of manifest declarations
 /// and user approvals.
