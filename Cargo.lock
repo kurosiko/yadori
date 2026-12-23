@@ -4699,7 +4699,18 @@ dependencies = [
 name = "yadori-ffi"
 version = "0.1.0"
 dependencies = [
+ "thiserror",
+ "tokio",
+ "tracing",
  "uniffi",
+ "yadori-core",
+ "yadori-manifest",
+ "yadori-package",
+ "yadori-policy",
+ "yadori-runtime",
+ "yadori-store",
+ "yadori-tunnel",
+ "zeroize",
 ]
 
 [[package]]

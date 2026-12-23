@@ -8,7 +8,18 @@ publish.workspace = true
 crate-type = ["cdylib", "rlib"]
 
 [dependencies]
+thiserror = "2"
+tokio = { version = "1", features = ["rt-multi-thread", "time"] }
+tracing = "0.1"
 uniffi = "0.33"
+yadori-core = { path = "../yadori-core" }
+yadori-manifest = { path = "../yadori-manifest" }
+yadori-package = { path = "../yadori-package" }
+yadori-policy = { path = "../yadori-policy" }
+yadori-runtime = { path = "../yadori-runtime" }
+yadori-store = { path = "../yadori-store" }
+yadori-tunnel = { path = "../yadori-tunnel" }
+zeroize = "1"
 
 [features]
 bindgen = ["uniffi/cli"]
