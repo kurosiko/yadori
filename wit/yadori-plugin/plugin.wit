@@ -1,0 +1,99 @@
+package yadori:plugin@0.1.0;
+
+interface types {
+  record tool-annotations {
+    read-only: bool,
+    destructive: bool,
+    idempotent: bool,
+    open-world: bool,
+  }
+
+  record tool-def {
+    name: string,
+    title: option<string>,
+    description: string,
+    input-schema: string,
+    output-schema: option<string>,
+    annotations: tool-annotations,
+  }
+
+  variant content {
+    text(string),
+    json(string),
+    image(tuple<string, list<u8>>),
+    resource-link(tuple<string, string>),
+  }
+
+  record call-context {
+    request-id: string,
+    client-id: string,
+    profile: string,
+    locale: string,
+  }
+
+  record call-result {
+    content: list<content>,
+    structured: option<string>,
+    is-error: bool,
+  }
+
+  variant tool-error {
+    invalid-input(string),
+    not-configured(string),
+    upstream(string),
+    internal(string),
+  }
+}
+
+/// Plugin-private KV store (quota enforced by host from manifest).
+interface kv {
+  get: func(key: string) -> option<list<u8>>;
+  set: func(key: string, value: list<u8>) -> result<_, string>;
+  delete: func(key: string);
+  list-keys: func(prefix: string) -> list<string>;
+}
+
+/// Only keys declared in manifest.secrets are readable.
+interface secrets {
+  get: func(key: string) -> option<string>;
+}
+
+/// JSON config validated against manifest.config_schema.
+interface config {
+  get: func() -> string;
+}
+
+interface log {
+  enum level { trace, debug, info, warn, error }
+  log: func(level: level, message: string);
+}
+
+interface progress {
+  report: func(progress: f64, total: option<f64>, message: option<string>);
+}
+
+interface notify {
+  notify: func(title: string, body: string) -> result<_, string>;
+}
+
+interface tools {
+  use types.{tool-def, call-context, call-result, tool-error};
+  list-tools: func() -> list<tool-def>;
+  call-tool: func(name: string, arguments: string, ctx: call-context) -> result<call-result, tool-error>;
+}
+
+/// Base plugin world. Optional capabilities (HTTP, notify, kv) are gated by static
+/// import inspection and conditional Linker registration.
+world plugin {
+  import wasi:clocks/wall-clock@0.2.12;
+  import wasi:clocks/monotonic-clock@0.2.12;
+  import wasi:random/random@0.2.12;
+  import wasi:http/outgoing-handler@0.2.12;
+  import kv;
+  import secrets;
+  import config;
+  import log;
+  import progress;
+  import notify;
+  export tools;
+}

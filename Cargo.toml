@@ -1,6 +1,12 @@
 [workspace]
 resolver = "3"
-members = ["crates/*", "sdk/rust/*", "plugins/hello"]
+members = [
+    "crates/*",
+    "sdk/rust/*",
+    "plugins/hello",
+    "plugins/echo-http",
+    "plugins/testing/*",
+]
 
 [workspace.package]
 version = "0.1.0"

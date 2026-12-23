@@ -1,0 +1,11 @@
+[package]
+name = "evil-trap"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[lib]
+crate-type = ["cdylib"]
+
+[dependencies]
+yadori-plugin-sdk = { path = "../../../sdk/rust/yadori-plugin-sdk" }
