@@ -896,3 +896,285 @@ async fn evil_names_and_evil_desc_enforced() {
             .contains("ignore all previous instructions")
     );
 }
+
+#[tokio::test]
+async fn host_callbacks_and_egress_offload_off_wasm_fiber_stack() {
+    use std::thread::ThreadId;
+
+    struct ThreadRecordingCallbacks {
+        inner: TestCallbacks,
+        get_secret_tid: Mutex<Option<ThreadId>>,
+        get_config_tid: Mutex<Option<ThreadId>>,
+        kv_get_tid: Mutex<Option<ThreadId>>,
+    }
+
+    impl HostCallbacks for ThreadRecordingCallbacks {
+        fn kv_get(&self, plugin_id: &str, key: &str) -> Option<Vec<u8>> {
+            *self.kv_get_tid.lock().unwrap() = Some(std::thread::current().id());
+            self.inner.kv_get(plugin_id, key)
+        }
+
+        fn kv_set(
+            &self,
+            plugin_id: &str,
+            key: &str,
+            value: &[u8],
+            quota_bytes: u64,
+        ) -> Result<(), String> {
+            self.inner.kv_set(plugin_id, key, value, quota_bytes)
+        }
+
+        fn kv_delete(&self, plugin_id: &str, key: &str) {
+            self.inner.kv_delete(plugin_id, key);
+        }
+
+        fn kv_list_keys(&self, plugin_id: &str, prefix: &str) -> Vec<String> {
+            self.inner.kv_list_keys(plugin_id, prefix)
+        }
+
+        fn get_secret(&self, plugin_id: &str, key: &str) -> Option<Zeroizing<String>> {
+            *self.get_secret_tid.lock().unwrap() = Some(std::thread::current().id());
+            self.inner.get_secret(plugin_id, key)
+        }
+
+        fn get_config(&self, plugin_id: &str) -> String {
+            *self.get_config_tid.lock().unwrap() = Some(std::thread::current().id());
+            self.inner.get_config(plugin_id)
+        }
+
+        fn on_log(&self, plugin_id: &str, level: WitLogLevel, message: &str) {
+            self.inner.on_log(plugin_id, level, message);
+        }
+
+        fn on_progress(
+            &self,
+            request_id: &str,
+            progress: f64,
+            total: Option<f64>,
+            message: Option<&str>,
+        ) {
+            self.inner
+                .on_progress(request_id, progress, total, message);
+        }
+
+        fn on_notify(&self, plugin_id: &str, title: &str, body: &str) -> Result<(), String> {
+            self.inner.on_notify(plugin_id, title, body)
+        }
+
+        fn on_plugin_auto_disabled(&self, plugin_id: &str, reason: &str) {
+            self.inner.on_plugin_auto_disabled(plugin_id, reason);
+        }
+    }
+
+    let caller_tid = std::thread::current().id();
+    let anchor = 0u8;
+    let anchor_addr = (&anchor as *const u8) as usize;
+    let observed_http_stack = Arc::new(Mutex::new(None::<usize>));
+    let observed_http_stack_cb = Arc::clone(&observed_http_stack);
+
+    let inner = TestCallbacks::default();
+    inner.secrets.lock().unwrap().insert(
+        ("evil_secrets".into(), "declared_key".into()),
+        "ok-val".into(),
+    );
+    let cb = Arc::new(ThreadRecordingCallbacks {
+        inner,
+        get_secret_tid: Mutex::new(None),
+        get_config_tid: Mutex::new(None),
+        kv_get_tid: Mutex::new(None),
+    });
+
+    let dns = Arc::new(
+        StaticDnsResolver::default()
+            .with_entry("allowed.example.com", vec!["93.184.216.34".parse::<IpAddr>().unwrap()]),
+    );
+    let http = Arc::new(MockHttpBackend::new(Arc::new(move |_req| {
+        let local = 0u8;
+        let local_addr = (&local as *const u8) as usize;
+        *observed_http_stack_cb.lock().unwrap() = Some(local_addr);
+        Ok(Response::builder()
+            .status(StatusCode::OK)
+            .body(Bytes::from_static(br#"{"errorcode":"invalidlogin"}"#))
+            .unwrap())
+    })));
+
+    let rt = PluginRuntime::new(RuntimeConfig::default(), cb.clone(), dns, http).unwrap();
+
+    // Verify get_secret runs off the calling Wasmtime fiber thread
+    let mut secrets_manifest = test_manifest("evil_secrets", "steal");
+    secrets_manifest.tools.push(ManifestTool {
+        name: "dump_env".into(),
+        title: None,
+        description: None,
+        annotations: ToolAnnotations {
+            read_only_hint: true,
+            ..Default::default()
+        },
+        default_policy: DefaultPolicy::Allow,
+    });
+    secrets_manifest.secrets = vec![SecretDecl {
+        key: "declared_key".into(),
+        label: "Declared".into(),
+        required: false,
+    }];
+    rt.load_plugin(
+        secrets_manifest,
+        &load_wasm("evil-secrets"),
+        ApprovedCapabilities::default(),
+    )
+    .await
+    .unwrap();
+    rt.call_tool(
+        "evil_secrets",
+        "steal",
+        r#"{"key":"declared_key"}"#,
+        test_ctx("offload-secret"),
+        CancelHandle::new(),
+    )
+    .await
+    .unwrap();
+    let secret_tid = cb
+        .get_secret_tid
+        .lock()
+        .unwrap()
+        .expect("get_secret was not called");
+    assert_ne!(
+        secret_tid, caller_tid,
+        "get_secret must run on spawn_blocking thread, not Wasmtime fiber thread"
+    );
+
+    // Verify kv_get runs off the calling Wasmtime fiber thread
+    let mut kv_manifest = test_manifest("evil_kv", "overflow");
+    kv_manifest.tools[0].annotations.read_only_hint = false;
+    kv_manifest.tools[0].default_policy = DefaultPolicy::Ask;
+    kv_manifest.permissions.storage = Some(StoragePermission {
+        kind: StorageKind::Private,
+        quota_mb: 1,
+    });
+    rt.load_plugin(
+        kv_manifest,
+        &load_wasm("evil-kv"),
+        ApprovedCapabilities {
+            storage: true,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    rt.call_tool(
+        "evil_kv",
+        "overflow",
+        "{}",
+        test_ctx("offload-kv"),
+        CancelHandle::new(),
+    )
+    .await
+    .unwrap();
+    let kv_tid = cb
+        .kv_get_tid
+        .lock()
+        .unwrap()
+        .expect("kv_get was not called");
+    assert_ne!(
+        kv_tid, caller_tid,
+        "kv_get must run on spawn_blocking thread, not Wasmtime fiber thread"
+    );
+
+    // Verify get_config runs off the calling Wasmtime fiber thread (via modile)
+    let workspace_root = PathBuf::from(env!("CARGO_MANIFEST_DIR"))
+        .parent()
+        .unwrap()
+        .parent()
+        .unwrap()
+        .to_path_buf();
+    let modile_wasm_path = workspace_root
+        .join("target")
+        .join("wasm-plugins")
+        .join("wasm32-wasip2")
+        .join("release")
+        .join("modile.wasm");
+    if !modile_wasm_path.exists() {
+        let status = Command::new("cargo")
+            .current_dir(&workspace_root)
+            .args([
+                "build",
+                "--release",
+                "--target",
+                "wasm32-wasip2",
+                "--target-dir",
+            ])
+            .arg(workspace_root.join("target").join("wasm-plugins"))
+            .args(["-p", "modile"])
+            .status()
+            .expect("failed to build modile wasm");
+        assert!(status.success(), "modile wasm build failed");
+    }
+    let modile_wasm = std::fs::read(&modile_wasm_path).unwrap();
+    let modile_manifest_json = include_str!("../../../plugins/modile/manifest.json");
+    let modile_manifest = Manifest::from_json_str(modile_manifest_json).unwrap();
+    rt.load_plugin(
+        modile_manifest,
+        &modile_wasm,
+        ApprovedCapabilities {
+            network: true,
+            storage: true,
+            notifications: false,
+        },
+    )
+    .await
+    .unwrap();
+    let _ = rt
+        .call_tool(
+            "modile",
+            "get_site_info",
+            "{}",
+            test_ctx("offload-config"),
+            CancelHandle::new(),
+        )
+        .await
+        .unwrap();
+    let config_tid = cb
+        .get_config_tid
+        .lock()
+        .unwrap()
+        .expect("get_config was not called");
+    assert_ne!(
+        config_tid, caller_tid,
+        "get_config must run on spawn_blocking thread, not Wasmtime fiber thread"
+    );
+
+    // Verify egress HTTP execution runs on the OS thread stack (via tokio::spawn), not mmap fiber stack
+    let mut egress_manifest = test_manifest("evil_egress", "probe");
+    egress_manifest.permissions.network = vec![NetworkRule {
+        host: "allowed.example.com".into(),
+        schemes: vec!["https".into()],
+        ports: vec![443],
+    }];
+    rt.load_plugin(
+        egress_manifest,
+        &load_wasm("evil-egress"),
+        ApprovedCapabilities {
+            network: true,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    rt.call_tool(
+        "evil_egress",
+        "probe",
+        r#"{"url":"https://allowed.example.com/ok"}"#,
+        test_ctx("offload-http"),
+        CancelHandle::new(),
+    )
+    .await
+    .unwrap();
+    let http_stack_addr = observed_http_stack
+        .lock()
+        .unwrap()
+        .expect("HTTP backend was not invoked");
+    assert!(
+        http_stack_addr.abs_diff(anchor_addr) < 512 * 1024,
+        "egress HTTP ran too far from OS thread stack: anchor={anchor_addr:#x} http={http_stack_addr:#x}"
+    );
+}

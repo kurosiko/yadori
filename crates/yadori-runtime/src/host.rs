@@ -108,10 +108,16 @@ impl WasiHttpHooks for EgressHttpHooks {
                 )));
             }
 
-            let resp = guard
-                .execute(parts.method, parts.uri, parts.headers, req_bytes)
-                .await
-                .map_err(|e| egress_error_to_wasi_http(&e))?;
+            let method = parts.method;
+            let uri = parts.uri;
+            let headers = parts.headers;
+            // Execute DNS/TLS/HTTP on a Tokio task stack, never on Wasmtime's mmap fiber stack.
+            let resp = tokio::spawn(async move {
+                guard.execute(method, uri, headers, req_bytes).await
+            })
+            .await
+            .map_err(|_| wasmtime_wasi_http::Error::DestinationUnavailable)?
+            .map_err(|e| egress_error_to_wasi_http(&e))?;
 
             let (resp_parts, resp_body): (http::response::Parts, Bytes) = resp.into_parts();
             let wasi_body: WasiBody = Full::new(resp_body)
@@ -226,7 +232,12 @@ impl yadori::plugin::types::Host for HostState {}
 
 impl yadori::plugin::config::Host for HostState {
     async fn get(&mut self) -> wasmtime::Result<String> {
-        Ok(self.callbacks.get_config(&self.plugin_id))
+        let cb = Arc::clone(&self.callbacks);
+        let plugin_id = self.plugin_id.clone();
+        // Offload host callbacks off Wasmtime's mmap fiber stack (required for Android ART JNI).
+        tokio::task::spawn_blocking(move || cb.get_config(&plugin_id))
+            .await
+            .map_err(|e| wasmtime::Error::msg(format!("config callback task failed: {e}")))
     }
 }
 
@@ -235,10 +246,13 @@ impl yadori::plugin::secrets::Host for HostState {
         if !self.allowed_secret_keys.contains(&key) {
             return Ok(None);
         }
-        Ok(self
-            .callbacks
-            .get_secret(&self.plugin_id, &key)
-            .map(|z| z.to_string()))
+        let cb = Arc::clone(&self.callbacks);
+        let plugin_id = self.plugin_id.clone();
+        // Offload onto a real OS thread stack so UniFFI/JNI Keystore open() never triggers SIGSEGV.
+        let secret = tokio::task::spawn_blocking(move || cb.get_secret(&plugin_id, &key))
+            .await
+            .map_err(|e| wasmtime::Error::msg(format!("secret callback task failed: {e}")))?;
+        Ok(secret.map(|z| z.to_string()))
     }
 }
 
@@ -264,7 +278,12 @@ impl yadori::plugin::log::Host for HostState {
             level = ?level,
             "{truncated}"
         );
-        self.callbacks.on_log(&self.plugin_id, level, truncated);
+        let cb = Arc::clone(&self.callbacks);
+        let plugin_id = self.plugin_id.clone();
+        let msg = truncated.to_string();
+        tokio::task::spawn_blocking(move || cb.on_log(&plugin_id, level, &msg))
+            .await
+            .map_err(|e| wasmtime::Error::msg(format!("log callback task failed: {e}")))?;
         Ok(())
     }
 }
@@ -276,31 +295,52 @@ impl yadori::plugin::progress::Host for HostState {
         total: Option<f64>,
         message: Option<String>,
     ) -> wasmtime::Result<()> {
-        self.callbacks
-            .on_progress(&self.request_id, progress, total, message.as_deref());
+        let cb = Arc::clone(&self.callbacks);
+        let request_id = self.request_id.clone();
+        tokio::task::spawn_blocking(move || {
+            cb.on_progress(&request_id, progress, total, message.as_deref());
+        })
+        .await
+        .map_err(|e| wasmtime::Error::msg(format!("progress callback task failed: {e}")))?;
         Ok(())
     }
 }
 
 impl yadori::plugin::kv::Host for HostState {
     async fn get(&mut self, key: String) -> wasmtime::Result<Option<Vec<u8>>> {
-        Ok(self.callbacks.kv_get(&self.plugin_id, &key))
+        let cb = Arc::clone(&self.callbacks);
+        let plugin_id = self.plugin_id.clone();
+        tokio::task::spawn_blocking(move || cb.kv_get(&plugin_id, &key))
+            .await
+            .map_err(|e| wasmtime::Error::msg(format!("kv_get callback task failed: {e}")))
     }
 
     async fn set(&mut self, key: String, value: Vec<u8>) -> wasmtime::Result<Result<(), String>> {
         let Some(quota) = self.storage_quota_bytes else {
             return Ok(Err("storage permission not granted".into()));
         };
-        Ok(self.callbacks.kv_set(&self.plugin_id, &key, &value, quota))
+        let cb = Arc::clone(&self.callbacks);
+        let plugin_id = self.plugin_id.clone();
+        tokio::task::spawn_blocking(move || cb.kv_set(&plugin_id, &key, &value, quota))
+            .await
+            .map_err(|e| wasmtime::Error::msg(format!("kv_set callback task failed: {e}")))
     }
 
     async fn delete(&mut self, key: String) -> wasmtime::Result<()> {
-        self.callbacks.kv_delete(&self.plugin_id, &key);
+        let cb = Arc::clone(&self.callbacks);
+        let plugin_id = self.plugin_id.clone();
+        tokio::task::spawn_blocking(move || cb.kv_delete(&plugin_id, &key))
+            .await
+            .map_err(|e| wasmtime::Error::msg(format!("kv_delete callback task failed: {e}")))?;
         Ok(())
     }
 
     async fn list_keys(&mut self, prefix: String) -> wasmtime::Result<Vec<String>> {
-        Ok(self.callbacks.kv_list_keys(&self.plugin_id, &prefix))
+        let cb = Arc::clone(&self.callbacks);
+        let plugin_id = self.plugin_id.clone();
+        tokio::task::spawn_blocking(move || cb.kv_list_keys(&plugin_id, &prefix))
+            .await
+            .map_err(|e| wasmtime::Error::msg(format!("kv_list_keys callback task failed: {e}")))
     }
 }
 
@@ -310,7 +350,11 @@ impl yadori::plugin::notify::Host for HostState {
         title: String,
         body: String,
     ) -> wasmtime::Result<Result<(), String>> {
-        Ok(self.callbacks.on_notify(&self.plugin_id, &title, &body))
+        let cb = Arc::clone(&self.callbacks);
+        let plugin_id = self.plugin_id.clone();
+        tokio::task::spawn_blocking(move || cb.on_notify(&plugin_id, &title, &body))
+            .await
+            .map_err(|e| wasmtime::Error::msg(format!("notify callback task failed: {e}")))
     }
 }
 
