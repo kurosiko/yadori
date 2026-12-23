@@ -134,6 +134,7 @@ class TunnelService : Service() {
                 val rid = intent?.getStringExtra(EXTRA_WAKE_RID).orEmpty()
                 serviceScope.launch {
                     runCatching {
+                        container.awaitInitialized()
                         if (rid.isNotBlank()) {
                             container.tunnelCoordinator.handleWake(
                                 data = mapOf("t" to "wake", "rid" to rid),
@@ -156,6 +157,7 @@ class TunnelService : Service() {
                 if (relayUrl.isNotBlank()) {
                     serviceScope.launch {
                         runCatching {
+                            container.awaitInitialized()
                             container.tunnelCoordinator.connectIfNeeded(
                                 relayUrl = relayUrl,
                                 reason = FfiConnectReason.USER,

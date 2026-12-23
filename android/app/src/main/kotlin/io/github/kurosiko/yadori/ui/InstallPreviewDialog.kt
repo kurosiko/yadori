@@ -29,6 +29,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import io.github.kurosiko.yadori.R
 import uniffi.yadori_ffi.FfiInstallPreview
@@ -194,18 +196,21 @@ fun InstallPreviewDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
+                        val networkLabel = stringResource(
+                            R.string.install_cap_network,
+                            preview.requiredNetworkHosts.joinToString(", "),
+                        )
                         Text(
-                            stringResource(
-                                R.string.install_cap_network,
-                                preview.requiredNetworkHosts.joinToString(", "),
-                            ),
+                            networkLabel,
                             modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.bodySmall,
                         )
                         Switch(
                             checked = allowNetwork,
                             onCheckedChange = { allowNetwork = it },
-                            modifier = Modifier.testTag("install_cap_network_switch"),
+                            modifier = Modifier
+                                .testTag("install_cap_network_switch")
+                                .semantics { contentDescription = networkLabel },
                         )
                     }
                 }
@@ -215,15 +220,18 @@ fun InstallPreviewDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
+                        val storageLabel = stringResource(R.string.install_cap_storage)
                         Text(
-                            stringResource(R.string.install_cap_storage),
+                            storageLabel,
                             modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.bodySmall,
                         )
                         Switch(
                             checked = allowStorage,
                             onCheckedChange = { allowStorage = it },
-                            modifier = Modifier.testTag("install_cap_storage_switch"),
+                            modifier = Modifier
+                                .testTag("install_cap_storage_switch")
+                                .semantics { contentDescription = storageLabel },
                         )
                     }
                 }
@@ -233,15 +241,18 @@ fun InstallPreviewDialog(
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.SpaceBetween,
                     ) {
+                        val notifLabel = stringResource(R.string.install_cap_notifications)
                         Text(
-                            stringResource(R.string.install_cap_notifications),
+                            notifLabel,
                             modifier = Modifier.weight(1f),
                             style = MaterialTheme.typography.bodySmall,
                         )
                         Switch(
                             checked = allowNotifications,
                             onCheckedChange = { allowNotifications = it },
-                            modifier = Modifier.testTag("install_cap_notifications_switch"),
+                            modifier = Modifier
+                                .testTag("install_cap_notifications_switch")
+                                .semantics { contentDescription = notifLabel },
                         )
                     }
                 }

@@ -498,3 +498,122 @@ async fn modile_15_read_tools_egress_guard_policies_and_secret_redaction() {
             .all(|e| e.contains("moodle.example.edu"))
     );
 }
+
+#[tokio::test]
+async fn modile_recovers_expired_token_via_password_and_redacts_secrets() {
+    const STALE_TOK: &str = "STALE_MOODLE_TOK_111";
+    const FRESH_TOK: &str = "FRESH_MOODLE_TOK_222";
+    const USERNAME: &str = "moodle_user_sentinel_333";
+    const PASSWORD: &str = "moodle_pass_sentinel_444";
+
+    let dir = tempfile::tempdir().unwrap();
+    let platform = Arc::new(ModileTestPlatform::new(None));
+    let seen = Arc::new(Mutex::new(Vec::<String>::new()));
+    let seen_ref = Arc::clone(&seen);
+    let dns = Arc::new(StaticDnsResolver::default().with_entry(
+        "moodle.example.edu",
+        vec!["93.184.216.34".parse::<IpAddr>().unwrap()],
+    ));
+    let http = Arc::new(MockHttpBackend::new(Arc::new(move |req| {
+        seen_ref.lock().unwrap().push(req.uri.to_string());
+        if req.uri == "https://moodle.example.edu/login/token.php" {
+            let body = serde_json::to_vec(&json!({ "token": FRESH_TOK })).unwrap();
+            return Ok(Response::builder()
+                .status(StatusCode::OK)
+                .body(Bytes::from(body))
+                .unwrap());
+        }
+        assert_eq!(
+            req.uri,
+            "https://moodle.example.edu/webservice/rest/server.php"
+        );
+        let tok = parse_form_field(&req.body, "wstoken").unwrap_or_default();
+        let body = if tok == STALE_TOK {
+            serde_json::to_vec(&json!({
+                "exception": "webservice_access_exception",
+                "errorcode": "invalidtoken",
+                "message": "Invalid token"
+            }))
+            .unwrap()
+        } else {
+            assert_eq!(tok, FRESH_TOK);
+            serde_json::to_vec(&json!({ "userid": 42, "sitename": "Example Moodle" })).unwrap()
+        };
+        Ok(Response::builder()
+            .status(StatusCode::OK)
+            .body(Bytes::from(body))
+            .unwrap())
+    })));
+
+    let cfg = CoreConfig {
+        data_dir: dir.path().to_path_buf(),
+        verification_mode: VerificationMode::RequireSignature,
+        rate_limit_per_min: 100,
+        ..Default::default()
+    };
+    let core = YadoriCore::new_with_backends(cfg, platform.clone(), dns, http).unwrap();
+    *platform.core.lock().unwrap() = Some(Arc::clone(&core));
+    core.start().await.unwrap();
+
+    let pkg = pack_signed_modile();
+    let preview = core.inspect_package(&pkg).unwrap();
+    core.install_package(
+        &preview.preview_id,
+        PermissionDecisions {
+            network: true,
+            storage: true,
+            notifications: false,
+        },
+    )
+    .await
+    .unwrap();
+    core.set_plugin_config("modile", r#"{"base_url":"https://moodle.example.edu"}"#)
+        .unwrap();
+    core.set_plugin_secret("modile", "moodle_token", STALE_TOK)
+        .unwrap();
+    core.set_plugin_secret("modile", "moodle_username", USERNAME)
+        .unwrap();
+    core.set_plugin_secret("modile", "moodle_password", PASSWORD)
+        .unwrap();
+    core.set_profile_plugins("default", &["modile".into()])
+        .unwrap();
+
+    let grant = core
+        .create_grant(
+            "client-recover",
+            Some("Recover".into()),
+            "default",
+            vec!["tools:read".into()],
+            3600,
+        )
+        .unwrap();
+    let session = SessionInfo {
+        client_id: "client-recover".into(),
+        grant_id: grant.id,
+        profile: "default".into(),
+        locale: "en".into(),
+    };
+    let disp = McpDispatcher::new(Arc::clone(&core) as Arc<dyn yadori_mcp::McpBackend>);
+    let res = disp
+        .handle_message(
+            &json!({"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"modile__get_site_info","arguments":{}}}),
+            &session,
+            None,
+        )
+        .await
+        .unwrap();
+    assert_ne!(res["result"]["isError"], true, "recovery failed: {res}");
+    assert_eq!(
+        *seen.lock().unwrap(),
+        vec![
+            "https://moodle.example.edu/webservice/rest/server.php",
+            "https://moodle.example.edu/login/token.php",
+            "https://moodle.example.edu/webservice/rest/server.php",
+        ]
+    );
+
+    let jsonl = core.export_audit_jsonl(&Default::default()).unwrap();
+    for secret in [STALE_TOK, FRESH_TOK, USERNAME, PASSWORD] {
+        assert!(!jsonl.contains(secret));
+    }
+}

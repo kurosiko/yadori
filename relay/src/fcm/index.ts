@@ -4,6 +4,7 @@ export interface FcmConfig {
   FCM_PROJECT_ID?: string;
   FCM_CLIENT_EMAIL?: string;
   FCM_PRIVATE_KEY?: string;
+  FCM_ACCESS_TOKEN?: string;
   FCM_MOCK_MODE?: string;
   WAKE_WEBHOOK_URL?: string;
 }
@@ -100,11 +101,17 @@ export async function sendWakePush(
   if (env.FCM_MOCK_MODE === "true") {
     return { ok: true, mocked: true };
   }
-  if (!fcmToken || !env.FCM_PROJECT_ID || !env.FCM_CLIENT_EMAIL || !env.FCM_PRIVATE_KEY) {
+  if (!fcmToken || !env.FCM_PROJECT_ID) {
     return { ok: false };
   }
   try {
-    const accessToken = await getGoogleAccessToken(env.FCM_CLIENT_EMAIL, env.FCM_PRIVATE_KEY);
+    const accessToken =
+      env.FCM_CLIENT_EMAIL && env.FCM_PRIVATE_KEY
+        ? await getGoogleAccessToken(env.FCM_CLIENT_EMAIL, env.FCM_PRIVATE_KEY)
+        : env.FCM_ACCESS_TOKEN;
+    if (!accessToken) {
+      return { ok: false };
+    }
     const res = await fetch(
       `https://fcm.googleapis.com/v1/projects/${encodeURIComponent(env.FCM_PROJECT_ID)}/messages:send`,
       {

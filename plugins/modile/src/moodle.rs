@@ -12,9 +12,42 @@ pub enum MoodleError {
     InvalidConfig(&'static str),
     NotConfigured(&'static str),
     Http(u16),
-    Moodle { code: String },
+    Moodle {
+        code: String,
+        exception: Option<String>,
+    },
     Transport(String),
     Decode,
+}
+
+impl MoodleError {
+    pub fn is_token_rejected(&self) -> bool {
+        matches!(
+            self,
+            Self::Moodle { code, .. }
+                if matches!(code.as_str(), "invalidtoken" | "expiredtoken")
+        )
+    }
+
+    /// Moodle's REST auth layer rejects the token before executing the activity
+    /// function. Activity-level exceptions must not trigger write-tool retries.
+    pub fn is_pre_dispatch_rejection(&self) -> bool {
+        self.is_token_rejected()
+            && matches!(
+                self,
+                Self::Moodle { exception: Some(ex), .. } if ex == "webservice_access_exception"
+            )
+    }
+
+    pub fn auth_failure_kind(&self) -> yadori_plugin_sdk::auth::AuthFailureKind {
+        if self.is_pre_dispatch_rejection() {
+            yadori_plugin_sdk::auth::AuthFailureKind::PreDispatchTokenRejected
+        } else if self.is_token_rejected() {
+            yadori_plugin_sdk::auth::AuthFailureKind::TokenRejected
+        } else {
+            yadori_plugin_sdk::auth::AuthFailureKind::NotAuth
+        }
+    }
 }
 
 impl fmt::Display for MoodleError {
@@ -24,7 +57,7 @@ impl fmt::Display for MoodleError {
             Self::InvalidConfig(msg) => write!(f, "invalid Moodle configuration: {msg}"),
             Self::NotConfigured(msg) => write!(f, "Moodle plugin not configured: {msg}"),
             Self::Http(status) => write!(f, "Moodle returned HTTP {status}"),
-            Self::Moodle { code } => write!(f, "Moodle rejected the request ({code})"),
+            Self::Moodle { code, .. } => write!(f, "Moodle rejected the request ({code})"),
             Self::Transport(msg) => write!(f, "Moodle transport failed: {msg}"),
             Self::Decode => f.write_str("invalid Moodle JSON response"),
         }
@@ -54,6 +87,25 @@ pub struct MoodleCredentials {
     pub token: Option<String>,
     pub username: Option<String>,
     pub password: Option<String>,
+}
+
+impl MoodleCredentials {
+    pub fn static_token(&self) -> Option<&str> {
+        self.token
+            .as_deref()
+            .map(str::trim)
+            .filter(|s| !s.is_empty())
+    }
+
+    pub fn has_password_credentials(&self) -> bool {
+        let has_user = self
+            .username
+            .as_deref()
+            .map(str::trim)
+            .is_some_and(|s| !s.is_empty());
+        let has_pass = self.password.as_deref().is_some_and(|s| !s.is_empty());
+        has_user && has_pass
+    }
 }
 
 #[derive(Debug, Clone, Deserialize)]
@@ -125,19 +177,11 @@ fn percent_encode_into(input: &str, out: &mut String) {
     }
 }
 
-pub fn resolve_token(
+pub fn fetch_login_token(
     config: &ModileConfig,
     creds: &MoodleCredentials,
     http: &dyn MoodleHttp,
 ) -> Result<String, MoodleError> {
-    if let Some(tok) = creds
-        .token
-        .as_deref()
-        .map(str::trim)
-        .filter(|s| !s.is_empty())
-    {
-        return Ok(tok.to_string());
-    }
     let username = creds
         .username
         .as_deref()
@@ -160,9 +204,9 @@ pub fn resolve_token(
             config.service_shortname().to_string(),
         ),
     ];
-    let (status, body) = http
-        .post_form(&url, &form)
-        .map_err(|e| MoodleError::Transport(sanitize_transport_err(&e, &[password])))?;
+    let (status, body) = http.post_form(&url, &form).map_err(|e| {
+        MoodleError::Transport(yadori_plugin_sdk::auth::redact_secrets(&e, &[password]))
+    })?;
     if !(200..300).contains(&status) {
         return Err(MoodleError::Http(status));
     }
@@ -179,9 +223,21 @@ pub fn resolve_token(
             code: parsed
                 .errorcode
                 .unwrap_or_else(|| "invalidlogin".to_string()),
+            exception: None,
         });
     }
     Err(MoodleError::Decode)
+}
+
+pub fn resolve_token(
+    config: &ModileConfig,
+    creds: &MoodleCredentials,
+    http: &dyn MoodleHttp,
+) -> Result<String, MoodleError> {
+    if let Some(tok) = creds.static_token() {
+        return Ok(tok.to_string());
+    }
+    fetch_login_token(config, creds, http)
 }
 
 pub fn call_function(
@@ -200,9 +256,9 @@ pub fn call_function(
     ];
     form.extend(params);
 
-    let (status, body) = http
-        .post_form(&url, &form)
-        .map_err(|e| MoodleError::Transport(sanitize_transport_err(&e, &[token])))?;
+    let (status, body) = http.post_form(&url, &form).map_err(|e| {
+        MoodleError::Transport(yadori_plugin_sdk::auth::redact_secrets(&e, &[token]))
+    })?;
     if !(200..300).contains(&status) {
         return Err(MoodleError::Http(status));
     }
@@ -214,19 +270,10 @@ pub fn call_function(
     {
         return Err(MoodleError::Moodle {
             code: err.errorcode.unwrap_or_else(|| "unknownerror".to_string()),
+            exception: err.exception,
         });
     }
     serde_json::from_slice::<Value>(&body).map_err(|_| MoodleError::Decode)
-}
-
-fn sanitize_transport_err(msg: &str, secrets: &[&str]) -> String {
-    let mut out = msg.to_string();
-    for secret in secrets {
-        if !secret.is_empty() && out.contains(secret) {
-            out = out.replace(secret, "[REDACTED]");
-        }
-    }
-    out
 }
 
 pub fn push_indexed<T: ToString>(

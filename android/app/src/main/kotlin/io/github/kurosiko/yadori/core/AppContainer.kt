@@ -4,12 +4,14 @@ import android.content.Context
 import android.net.ConnectivityManager
 import android.net.Network
 import android.util.Log
+import com.google.firebase.messaging.FirebaseMessaging
 import io.github.kurosiko.yadori.BuildConfig
 import io.github.kurosiko.yadori.data.AppPreferences
 import io.github.kurosiko.yadori.data.UniFfiYadoriCoreClient
 import io.github.kurosiko.yadori.data.YadoriCoreClient
 import io.github.kurosiko.yadori.security.AndroidKeystoreManager
 import io.github.kurosiko.yadori.service.NotificationHelper
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -24,6 +26,7 @@ import java.io.File
 
 class AppContainer(private val context: Context) {
     internal val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private val initReady = CompletableDeferred<Unit>()
     val debugLogBuffer = DebugLogBuffer()
     val preferences = AppPreferences(context)
     val notifications = NotificationHelper(context)
@@ -75,15 +78,24 @@ class AppContainer(private val context: Context) {
         UniFfiYadoriCoreClient(handle)
     }
 
+    suspend fun awaitInitialized() {
+        initReady.await()
+    }
+
     fun initializeAsync() {
         appScope.launch {
-            runCatching {
-                coreClient.start()
-                installBundledHelloIfNeeded()
-                registerNetworkCallback()
-            }.onFailure { err ->
-                debugLogBuffer.append("init", "E", "failed to initialize YadoriCore: ${err.javaClass.simpleName}")
-                Log.e(TAG, "failed to initialize YadoriCore: ${err.javaClass.simpleName}: ${err.message}")
+            try {
+                runCatching {
+                    coreClient.start()
+                    installBundledHelloIfNeeded()
+                    registerNetworkCallback()
+                    refreshFcmTokenIfAvailable()
+                }.onFailure { err ->
+                    debugLogBuffer.append("init", "E", "failed to initialize YadoriCore: ${err.javaClass.simpleName}")
+                    Log.e(TAG, "failed to initialize YadoriCore: ${err.javaClass.simpleName}: ${err.message}")
+                }
+            } finally {
+                initReady.complete(Unit)
             }
         }
     }
@@ -117,6 +129,20 @@ class AppContainer(private val context: Context) {
                     coreClient.triggerReconnect()
                 }
             })
+        }
+    }
+
+    private fun refreshFcmTokenIfAvailable() {
+        runCatching {
+            FirebaseMessaging.getInstance().token.addOnSuccessListener { token ->
+                if (token.isNullOrBlank()) return@addOnSuccessListener
+                preferences.fcmToken = token
+                appScope.launch {
+                    runCatching { coreClient.updateFcmToken(token) }
+                }
+            }
+        }.onFailure {
+            Log.i(TAG, "FCM unavailable in this build configuration")
         }
     }
 
