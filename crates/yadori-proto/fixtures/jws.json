@@ -1,0 +1,41 @@
+{
+  "public_jwk": {
+    "kty": "EC",
+    "crv": "P-256",
+    "x": "1uKWNzcwE29WqDV8tHn0EVQh1qcbLU_l7i5j5A3UfnI",
+    "y": "NUxQxiYxonMIiEUG9x_Z9VBP_gCwOen3vF4BOEQVxvE"
+  },
+  "private_jwk": {
+    "kty": "EC",
+    "crv": "P-256",
+    "x": "1uKWNzcwE29WqDV8tHn0EVQh1qcbLU_l7i5j5A3UfnI",
+    "y": "NUxQxiYxonMIiEUG9x_Z9VBP_gCwOen3vF4BOEQVxvE",
+    "d": "ESIzRFVmd4iZqrvM3e7_ARAgMEBQYHCAkKCwwNDg8Ac"
+  },
+  "public_sec1_hex": "04d6e296373730136f56a8357cb479f4115421d6a71b2d4fe5ee2e63e40dd47e72354c50c62631a27308884506f71fd9f5504ffe00b039e9f7bc5e01384415c6f1",
+  "now": 1798000000,
+  "expected_aud": "https://relay.example.test",
+  "expected_iss": "dev_contract01",
+  "grant_claims": {
+    "iss": "dev_contract01",
+    "gid": "g_01JCONTRACT00000000000000",
+    "cid": "https://chatgpt.com/oauth/client.json",
+    "prof": "university",
+    "scp": [
+      "tools:read",
+      "tools:write"
+    ],
+    "iat": 1797999990,
+    "exp": 1798086400
+  },
+  "rust_signed_grant_jws": "eyJhbGciOiJFUzI1NiIsInR5cCI6InlhZG9yaS1ncmFudCtqd3QifQ.eyJpc3MiOiJkZXZfY29udHJhY3QwMSIsImdpZCI6ImdfMDFKQ09OVFJBQ1QwMDAwMDAwMDAwMDAwMCIsImNpZCI6Imh0dHBzOi8vY2hhdGdwdC5jb20vb2F1dGgvY2xpZW50Lmpzb24iLCJwcm9mIjoidW5pdmVyc2l0eSIsInNjcCI6WyJ0b29sczpyZWFkIiwidG9vbHM6d3JpdGUiXSwiaWF0IjoxNzk3OTk5OTkwLCJleHAiOjE3OTgwODY0MDB9.Ld9IhJMk4JgpZVMqLwNUpdAWAWex6x1mZqmuRjpRzwF86KxCe65o00MaIF1wRT7cnwjp-q5Qk26bL34a4jLjAw",
+  "device_jwt_claims": {
+    "sub": "dev_contract01",
+    "aud": "https://relay.example.test",
+    "iat": 1797999995,
+    "exp": 1798000055,
+    "jti": "jti_contract01"
+  },
+  "rust_signed_device_jwt": "eyJhbGciOiJFUzI1NiIsInR5cCI6IkpXVCJ9.eyJzdWIiOiJkZXZfY29udHJhY3QwMSIsImF1ZCI6Imh0dHBzOi8vcmVsYXkuZXhhbXBsZS50ZXN0IiwiaWF0IjoxNzk3OTk5OTk1LCJleHAiOjE3OTgwMDAwNTUsImp0aSI6Imp0aV9jb250cmFjdDAxIn0.OsKhWCPJo1LQYU__ZpWAgeaISrPVheSKTvgeC_LmQAUnRfzZLUMIA8JgSRyRq6UuGiVAimdvK9u54d0eGHRVbA",
+  "ts_signed_grant_jws": null
+}

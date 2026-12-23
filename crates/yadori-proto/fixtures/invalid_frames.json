@@ -1,0 +1,34 @@
+[
+  {
+    "name": "version_2",
+    "raw": "{\"v\":2,\"t\":\"ping\"}"
+  },
+  {
+    "name": "version_0",
+    "raw": "{\"v\":0,\"t\":\"ping\"}"
+  },
+  {
+    "name": "missing_version",
+    "raw": "{\"t\":\"ping\"}"
+  },
+  {
+    "name": "string_version",
+    "raw": "{\"v\":\"1\",\"t\":\"ping\"}"
+  },
+  {
+    "name": "unknown_type",
+    "raw": "{\"v\":1,\"t\":\"teleport\"}"
+  },
+  {
+    "name": "missing_type",
+    "raw": "{\"v\":1}"
+  },
+  {
+    "name": "missing_required_field",
+    "raw": "{\"v\":1,\"t\":\"revoke\"}"
+  },
+  {
+    "name": "not_an_object",
+    "raw": "[1,2,3]"
+  }
+]

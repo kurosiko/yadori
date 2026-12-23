@@ -4716,6 +4716,14 @@ dependencies = [
 [[package]]
 name = "yadori-proto"
 version = "0.1.0"
+dependencies = [
+ "base64",
+ "hex",
+ "p256",
+ "serde",
+ "serde_json",
+ "thiserror",
+]
 
 [[package]]
 name = "yadori-runtime"
