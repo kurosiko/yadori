@@ -18,6 +18,9 @@ android/.gradle/
 android/build/
 android/**/build/
 android/local.properties
+android/core-bridge/generated/
+android/*.hprof
+android/.kotlin/
 android/core-bridge/src/main/jniLibs/
 android/app/google-services.json
 *.jks
