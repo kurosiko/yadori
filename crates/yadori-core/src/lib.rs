@@ -227,6 +227,7 @@ pub struct YadoriCore {
     previews: Mutex<BTreeMap<String, VerifiedPackage>>,
     device_meta: Mutex<Option<tunnel::DeviceMeta>>,
     active_tunnel: Mutex<Option<tunnel::ActiveTunnel>>,
+    tunnel_op_lock: tokio::sync::Mutex<()>,
     frame_recorder: Mutex<Option<Arc<recorder::FrameRecorder>>>,
 }
 
@@ -271,6 +272,7 @@ impl YadoriCore {
         let rt_cfg = RuntimeConfig {
             cache_dir: Some(cache_dir),
             execution_mode: config.execution_mode,
+            debug_info: config.debug_info,
             ..Default::default()
         };
         let callbacks = Arc::new(CoreHostCallbacks {
@@ -287,6 +289,7 @@ impl YadoriCore {
             previews: Mutex::new(BTreeMap::new()),
             device_meta: Mutex::new(device_meta),
             active_tunnel: Mutex::new(None),
+            tunnel_op_lock: tokio::sync::Mutex::new(()),
             frame_recorder: Mutex::new(None),
         }))
     }
@@ -1084,6 +1087,15 @@ impl YadoriCore {
             items
         };
 
+        let now = now_unix_secs();
+        let is_denied_rule = |r: Option<&PolicyRule>| match r {
+            Some(PolicyRule::Deny) => true,
+            Some(PolicyRule::AllowUntil {
+                expires_at,
+                fallback: FallbackPolicy::Deny,
+            }) => now >= *expires_at,
+            _ => false,
+        };
         let mut out = Vec::new();
         for (plugin_id, t) in snapshot {
             let key = ToolKey::new(plugin_id.clone(), t.name.clone());
@@ -1092,11 +1104,10 @@ impl YadoriCore {
                 .get(&(profile_id.clone(), key.clone()));
             let global_rule = state.user_policies.get(&key);
             let default_rule = state.manifest_defaults.get(&key);
-            let denied = matches!(profile_rule, Some(PolicyRule::Deny))
-                || (profile_rule.is_none() && matches!(global_rule, Some(PolicyRule::Deny)))
-                || (profile_rule.is_none()
-                    && global_rule.is_none()
-                    && matches!(default_rule, Some(PolicyRule::Deny)));
+            // Security invariant: deny always wins across all layers.
+            let denied = is_denied_rule(profile_rule)
+                || is_denied_rule(global_rule)
+                || is_denied_rule(default_rule);
             if denied {
                 continue;
             }

@@ -1287,4 +1287,30 @@ mod tests {
             prop_assert!(!matches!(got, Decision::Allow { .. }), "unexpected Allow: {:?}", got);
         }
     }
+
+    #[test]
+    fn n01_policy_evaluation_under_1ms() {
+        let key = ToolKey::new("modile", "op");
+        let mut state = base_state(true, true);
+        state.manifest_defaults.insert(key.clone(), PolicyRule::Ask);
+        state.user_policies.insert(key.clone(), PolicyRule::Allow);
+        state
+            .profile_overrides
+            .insert(("p1".into(), key.clone()), PolicyRule::Ask);
+        state
+            .client_overrides
+            .insert(("c1".into(), key), PolicyRule::Allow);
+        let input = base_input(true);
+
+        let start = std::time::Instant::now();
+        for _ in 0..1_000 {
+            let d = decide(&input, &state, NOW);
+            assert!(matches!(d, Decision::Allow { .. }));
+        }
+        let avg = start.elapsed() / 1_000;
+        assert!(
+            avg < Duration::from_millis(1),
+            "N-01 policy evaluation avg {avg:?} exceeded 1ms"
+        );
+    }
 }
