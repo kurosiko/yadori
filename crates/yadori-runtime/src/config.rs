@@ -27,6 +27,7 @@ pub struct RuntimeConfig {
     pub consecutive_trap_limit: u32,
     pub epoch_tick: Duration,
     pub wasm_backtrace_details: bool,
+    pub debug_info: bool,
 }
 
 impl Default for RuntimeConfig {
@@ -40,6 +41,7 @@ impl Default for RuntimeConfig {
             consecutive_trap_limit: 5,
             epoch_tick: Duration::from_millis(10),
             wasm_backtrace_details: cfg!(debug_assertions),
+            debug_info: false,
         }
     }
 }

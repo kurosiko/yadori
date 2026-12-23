@@ -23,7 +23,10 @@ pub use egress::{
     OutgoingHttpRequest, ReqwestHttpBackend, StaticDnsResolver, is_globally_routable_ip,
 };
 pub use host::{HostCallbacks, HostState, WitLogLevel};
-pub use inspect::{ApprovedCapabilities, InspectError, inspect_component_imports};
+pub use inspect::{
+    ApprovedCapabilities, ComponentInterfaceSummary, InspectError, inspect_component_imports,
+    inspect_wasm_interfaces,
+};
 
 #[derive(Debug, Error)]
 pub enum RuntimeError {
@@ -173,6 +176,8 @@ impl PluginRuntime {
             wt_cfg
                 .target("pulley64")
                 .map_err(|e| RuntimeError::Wasmtime(e.to_string()))?;
+        } else if config.debug_info {
+            wt_cfg.debug_info(true);
         }
         let engine = Engine::new(&wt_cfg).map_err(|e| RuntimeError::Wasmtime(e.to_string()))?;
 
@@ -531,8 +536,14 @@ impl PluginRuntime {
         hasher.update(wasm_bytes);
         let sha = hex::encode(hasher.finalize());
         let target = self.config.execution_mode.cache_tag();
+        let dbg =
+            if self.config.debug_info && self.config.execution_mode == ExecutionMode::Cranelift {
+                "-dbg"
+            } else {
+                ""
+            };
         let wt_ver = env!("CARGO_PKG_VERSION");
-        Some(dir.join(format!("{sha}-wt52-{wt_ver}-{target}.cwasm")))
+        Some(dir.join(format!("{sha}-wt52-{wt_ver}-{target}{dbg}.cwasm")))
     }
 
     fn compile_or_load_cached(&self, wasm_bytes: &[u8]) -> Result<(Component, bool), RuntimeError> {
