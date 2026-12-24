@@ -46,8 +46,9 @@ jobs:
       - if: steps.scope.outputs.run == 'true'
         name: Check component header
         run: |
-          printf '\0asm\015\0\001\0' | cmp -n 8 - target/wasm32-wasip2/release/hello.wasm
-          printf '\0asm\015\0\001\0' | cmp -n 8 - target/wasm32-wasip2/release/echo_http.wasm
+          TARGET_DIR="${CARGO_TARGET_DIR:-target}"
+          printf '\0asm\015\0\001\0' | cmp -n 8 - "${TARGET_DIR}/wasm32-wasip2/release/hello.wasm"
+          printf '\0asm\015\0\001\0' | cmp -n 8 - "${TARGET_DIR}/wasm32-wasip2/release/echo_http.wasm"
       - if: always() && runner.environment == 'self-hosted' && steps.scope.outputs.run == 'true'
         name: Show sccache stats
         run: command -v sccache >/dev/null && sccache --show-stats || true
