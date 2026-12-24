@@ -9,7 +9,7 @@ permissions:
 jobs:
   build-android:
     name: release-android
-    runs-on: ubuntu-latest
+    runs-on: ${{ vars.M0_RUNNER == 'yadori-m0' && 'yadori-m0' || 'ubuntu-latest' }}
     timeout-minutes: 50
     permissions:
       contents: write
@@ -17,19 +17,31 @@ jobs:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - uses: actions/setup-java@v4
+      - if: runner.environment == 'github-hosted'
+        uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
-      - name: Install Android SDK 37 and NDK
+      - if: runner.environment == 'github-hosted'
+        name: Install Android SDK 37 and NDK
         run: |
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -maxdepth 3 -name sdkmanager -type f | sort -V | tail -n 1)"
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;30.0.16248370'
+      - if: runner.environment == 'github-hosted'
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: release
+      - if: runner.environment == 'github-hosted'
+        uses: gradle/actions/setup-gradle@v4
       - run: rustup show
-      - run: rustup target add wasm32-wasip2 aarch64-linux-android x86_64-linux-android
-      - run: cargo install cargo-ndk --version 4.1.2 --locked
+      - if: runner.environment == 'github-hosted'
+        run: rustup target add wasm32-wasip2 aarch64-linux-android x86_64-linux-android
+      - if: runner.environment == 'github-hosted'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk@4.1.2
       - name: Build release native libs (preserving symbols)
         run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370" ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/30.0.16248370" ./scripts/build-android-libs.sh --release --keep-symbols dist/symbols
       - name: Decode optional Android release keystore
@@ -90,6 +102,9 @@ jobs:
             --title "Yadori ${GITHUB_REF_NAME}" \
             --generate-notes \
             ${prerelease_flag}
+      - if: always() && runner.environment == 'self-hosted'
+        name: Show sccache stats
+        run: command -v sccache >/dev/null && sccache --show-stats || true
 
   # Production relay (`yadori-relay-prod` -> https://yadori.kurosiko.com) is deployed via
   # Cloudflare Workers Git Integration (watching `main` / `relay/*`) or manual
