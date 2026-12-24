@@ -31,9 +31,7 @@ jobs:
       - run: rustup target add wasm32-wasip2 aarch64-linux-android x86_64-linux-android
       - run: cargo install cargo-ndk --version 4.1.2 --locked
       - name: Build release native libs (preserving symbols)
-        env:
-          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/30.0.16248370
-        run: ./scripts/build-android-libs.sh --release --keep-symbols dist/symbols
+        run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370" ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/30.0.16248370" ./scripts/build-android-libs.sh --release --keep-symbols dist/symbols
       - name: Decode optional Android release keystore
         id: keystore
         env:
@@ -75,7 +73,7 @@ jobs:
           cp android/app/build/outputs/apk/github/release/*.apk dist/release/
           cp android/app/build/outputs/apk/play/release/*.apk dist/release/
           tar -czf dist/release/yadori-ffi-symbols.tar.gz -C dist/symbols .
-          (cd dist/release && sha256sum * > SHA256SUMS.txt)
+          (cd dist/release && sha256sum *.apk *.tar.gz > SHA256SUMS.txt)
       - uses: actions/upload-artifact@v4
         with:
           name: yadori-release
