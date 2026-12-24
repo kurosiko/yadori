@@ -1,33 +1,73 @@
 name: Android
-on: [push, pull_request]
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
   build:
     name: m0-android
-    runs-on: ${{ vars.M0_RUNNER == 'ubuntu-latest' && 'ubuntu-latest' || 'yadori-m0' }}
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || (vars.M0_RUNNER == 'yadori-m0' && 'yadori-m0' || 'ubuntu-latest') }}
     timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - if: runner.environment == 'github-hosted'
+          fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 1 }}
+      - id: scope
+        name: Detect relevant changes
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" != "pull_request" || "${GITHUB_BASE_REF}" == "main" ]]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git rev-parse --verify "origin/${GITHUB_BASE_REF}" >/dev/null 2>&1; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git diff --name-only "origin/${GITHUB_BASE_REF}...HEAD" | grep -qE '^(android/|crates/|wit/|scripts/(build-android-libs|test-android-libs|check-debug-apks)\.sh$|Cargo\.toml$|Cargo\.lock$|rust-toolchain\.toml$|\.github/workflows/android\.yml$)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "No Android-relevant changes; skipping build."
+          fi
+      - if: steps.scope.outputs.run == 'true' && runner.environment == 'github-hosted'
         uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
-      - if: runner.environment == 'github-hosted'
+      - if: steps.scope.outputs.run == 'true' && runner.environment == 'github-hosted'
         name: Install Android SDK 37 and NDK
         run: |
           SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -maxdepth 3 -name sdkmanager -type f | sort -V | tail -n 1)"
           test -n "$SDKMANAGER"
           yes | "$SDKMANAGER" --licenses >/dev/null || true
           "$SDKMANAGER" 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;30.0.16248370'
-      - run: rustup show
-      - if: runner.environment == 'github-hosted'
-        run: cargo install cargo-ndk --version 4.1.2 --locked
-      - run: cargo ndk --version
-      - run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370" ./scripts/test-android-libs.sh
-      - run: ./gradlew assembleDebug lint testGithubDebugUnitTest testPlayDebugUnitTest :core-bridge:testDebugUnitTest
+      - if: steps.scope.outputs.run == 'true' && runner.environment == 'github-hosted'
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: android
+      - if: steps.scope.outputs.run == 'true' && runner.environment == 'github-hosted'
+        uses: gradle/actions/setup-gradle@v4
+      - if: steps.scope.outputs.run == 'true'
+        run: rustup show
+      - if: steps.scope.outputs.run == 'true' && runner.environment == 'github-hosted'
+        uses: taiki-e/install-action@v2
+        with:
+          tool: cargo-ndk@4.1.2
+      - if: steps.scope.outputs.run == 'true'
+        run: cargo ndk --version
+      - if: steps.scope.outputs.run == 'true'
+        run: ANDROID_NDK_HOME="$ANDROID_HOME/ndk/30.0.16248370" ANDROID_NDK_ROOT="$ANDROID_HOME/ndk/30.0.16248370" ./scripts/test-android-libs.sh
+      - if: steps.scope.outputs.run == 'true'
+        run: ./gradlew assembleDebug lint testGithubDebugUnitTest testPlayDebugUnitTest :core-bridge:testDebugUnitTest
         working-directory: android
-      - run: ./scripts/check-debug-apks.sh
+      - if: steps.scope.outputs.run == 'true'
+        run: ./scripts/check-debug-apks.sh
+      - if: always() && runner.environment == 'self-hosted' && steps.scope.outputs.run == 'true'
+        name: Show sccache stats
+        run: command -v sccache >/dev/null && sccache --show-stats || true

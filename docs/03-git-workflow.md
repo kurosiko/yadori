@@ -124,8 +124,13 @@ Refs: docs/01-implementation-plan.md §7.4
 
 `main` と `develop` は管理者にも PR と最新のベースに対する 4 件のチェック成功を必須とし、強制プッシュと削除を禁止した。必須チェック名は `m0-rust`、`m0-plugins`、`m0-relay`、`m0-android`。名前を変更するときは保護設定も更新する。
 
-## 8. M0 の GitHub Actions
+## 8. GitHub Actions と高速化運用
 
-push と PR で 4 件が起動する。既定ではリポジトリ専用の `yadori-m0` ラベルを持つ Linux x86_64 セルフホストランナーで実行する。登録がなければキューで待機する。課金を避けるため GitHub ホスト型への自動切り替えは行わない。リポジトリ変数 `M0_RUNNER` を明示的に `ubuntu-latest` にした場合のみ GitHub ホスト型を使用する。変更前に利用枠と課金設定を確認する。
+- **実行ランナーの切り替え**: リポジトリ変数 `M0_RUNNER` が `yadori-m0` のときは Linux x86_64 の `bwrap` 隔離・使い捨てセルフホストランナーを使用し、未設定または `ubuntu-latest` のときは GitHub ホスト型（`ubuntu-latest`）を使用する。
+- **外部フォーク PR の安全性**: 公開リポジトリでは、外部フォークからの `pull_request` を常に `ubuntu-latest` に固定し、セルフホストランナーでは絶対に実行しない。
+- **高速化**:
+  - セルフホスト（`.dev/ci/isolate`）: `sccache`（`CARGO_INCREMENTAL=0`・UDS 分離）、`clang` + `ld.lld`（ホスト向けリンク）、Cargo / Gradle / npm の永続キャッシュ（`CARGO_BUILD_JOBS=12`）。
+  - `ubuntu-latest`: `Swatinem/rust-cache@v2`、`taiki-e/install-action@v2`（`cargo-deny` / `cargo-ndk` プリビルド取得）、`gradle/actions/setup-gradle@v4`、`actions/setup-node@v4` の npm キャッシュ。
+  - 共通: `Cargo.toml` の `[profile.dev] debug = "line-tables-only"`、`android/gradle.properties` の `org.gradle.caching=true` / `org.gradle.parallel=true`、`push` は `main`・`develop` のみに限定、`concurrency` による古い PR 実行のキャンセル、`develop` 向け PR では無関係な必須チェック（`m0-*`）内の重い処理を高速スキップ（`push` と `main` 向け PR は常に全実行）。
 
-セルフホストの場合は [README の動作確認](../README.md#m0-の動作確認) にある Rust ツールチェーンとターゲット、cargo-ndk 4.1.2、cargo-deny 0.22.3、Node 24、Java 21、Android SDK と NDK を事前に用意する。Git、curl、unzip、cmp とビルド用の C ツールチェーンも必要。ジョブに個人のホームや認証情報を渡さない。信頼できるコミットだけを確認してから隔離した使い捨てランナーをジョブごとに用意し、実行後は登録が残っていないことを確認する。
+セルフホストの場合は [README の動作確認](../README.md#m0-の動作確認) にある Rust ツールチェーンとターゲット、`cargo-ndk 4.1.2`、`cargo-deny 0.22.3`、`sccache`、`clang`、`lld`、Node 24、Java 21、Android SDK と NDK、`gh` を事前に用意する。ジョブに個人のホームや認証情報を渡さない。信頼できるコミットだけを確認してから隔離した使い捨てランナーをジョブごとに用意し、実行後は登録が残っていないことを確認する。

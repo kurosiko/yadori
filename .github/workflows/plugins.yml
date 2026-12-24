@@ -1,19 +1,53 @@
 name: Plugins
-on: [push, pull_request]
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
   build:
     name: m0-plugins
-    runs-on: ${{ vars.M0_RUNNER == 'ubuntu-latest' && 'ubuntu-latest' || 'yadori-m0' }}
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || (vars.M0_RUNNER == 'yadori-m0' && 'yadori-m0' || 'ubuntu-latest') }}
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
-      - run: rustup show
-      - run: cargo build --locked --release --target wasm32-wasip2 -p hello -p echo-http
-      - name: Check component header
+          fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 1 }}
+      - id: scope
+        name: Detect relevant changes
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" != "pull_request" || "${GITHUB_BASE_REF}" == "main" ]]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git rev-parse --verify "origin/${GITHUB_BASE_REF}" >/dev/null 2>&1; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git diff --name-only "origin/${GITHUB_BASE_REF}...HEAD" | grep -qE '^(plugins/|sdk/|wit/|Cargo\.toml$|Cargo\.lock$|rust-toolchain\.toml$|\.github/workflows/plugins\.yml$)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "No plugin-relevant changes; skipping build."
+          fi
+      - if: steps.scope.outputs.run == 'true' && runner.environment == 'github-hosted'
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: plugins
+      - if: steps.scope.outputs.run == 'true'
+        run: rustup show
+      - if: steps.scope.outputs.run == 'true'
+        run: cargo build --locked --release --target wasm32-wasip2 -p hello -p echo-http
+      - if: steps.scope.outputs.run == 'true'
+        name: Check component header
         run: |
           printf '\0asm\015\0\001\0' | cmp -n 8 - target/wasm32-wasip2/release/hello.wasm
           printf '\0asm\015\0\001\0' | cmp -n 8 - target/wasm32-wasip2/release/echo_http.wasm
+      - if: always() && runner.environment == 'self-hosted' && steps.scope.outputs.run == 'true'
+        name: Show sccache stats
+        run: command -v sccache >/dev/null && sccache --show-stats || true
