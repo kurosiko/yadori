@@ -1,0 +1,26 @@
+{
+  "schema_version": 1,
+  "id": "hello",
+  "name": "Hello",
+  "version": "0.1.0",
+  "description": "Minimal sample plugin returning greetings",
+  "runtime": {
+    "kind": "wasm-component",
+    "world": "yadori:plugin/plugin@0.1.0",
+    "entrypoint": "plugin.wasm"
+  },
+  "permissions": {},
+  "tools": [
+    {
+      "name": "greet",
+      "title": "Greet",
+      "annotations": {
+        "readOnlyHint": true,
+        "destructiveHint": false,
+        "idempotentHint": true,
+        "openWorldHint": false
+      },
+      "default_policy": "allow"
+    }
+  ]
+}

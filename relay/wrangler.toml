@@ -1,0 +1,39 @@
+name = "yadori-relay"
+main = "src/index.ts"
+compatibility_date = "2026-12-17"
+
+[[durable_objects.bindings]]
+name = "DEVICE_HUB"
+class_name = "DeviceHub"
+
+[[migrations]]
+tag = "v1"
+new_sqlite_classes = ["DeviceHub"]
+
+[env.staging]
+name = "yadori-relay-staging"
+compatibility_flags = ["global_fetch_strictly_public"]
+
+[[env.staging.durable_objects.bindings]]
+name = "DEVICE_HUB"
+class_name = "DeviceHub"
+
+[[env.staging.migrations]]
+tag = "v1"
+new_sqlite_classes = ["DeviceHub"]
+
+[env.production]
+name = "yadori-relay-prod"
+compatibility_flags = ["global_fetch_strictly_public"]
+routes = [{ pattern = "yadori.kurosiko.com", custom_domain = true }]
+
+[env.production.vars]
+RELAY_ORIGIN = "https://yadori.kurosiko.com"
+
+[[env.production.durable_objects.bindings]]
+name = "DEVICE_HUB"
+class_name = "DeviceHub"
+
+[[env.production.migrations]]
+tag = "v1"
+new_sqlite_classes = ["DeviceHub"]

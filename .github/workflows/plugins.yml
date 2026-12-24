@@ -1,0 +1,19 @@
+name: Plugins
+on: [push, pull_request]
+permissions:
+  contents: read
+jobs:
+  build:
+    name: m0-plugins
+    runs-on: ${{ vars.M0_RUNNER == 'ubuntu-latest' && 'ubuntu-latest' || 'yadori-m0' }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - run: rustup show
+      - run: cargo build --locked --release --target wasm32-wasip2 -p hello -p echo-http
+      - name: Check component header
+        run: |
+          printf '\0asm\015\0\001\0' | cmp -n 8 - target/wasm32-wasip2/release/hello.wasm
+          printf '\0asm\015\0\001\0' | cmp -n 8 - target/wasm32-wasip2/release/echo_http.wasm

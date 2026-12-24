@@ -1,0 +1,191 @@
+[
+  {
+    "name": "req",
+    "json": {
+      "v": 1,
+      "t": "req",
+      "id": "01J00000000000000000000001",
+      "sid": "sess_abc123",
+      "proto": "2025-11-25",
+      "client": {
+        "id": "https://chatgpt.com/oauth/client.json",
+        "name": "ChatGPT"
+      },
+      "grant": "eyJhbGciOiJFUzI1NiIsInR5cCI6InlhZG9yaS1ncmFudCtqd3QifQ.e30.AAAA",
+      "body": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "tools/call",
+        "params": {
+          "name": "hello__greet",
+          "arguments": { "name": "world" }
+        }
+      }
+    }
+  },
+  {
+    "name": "evt",
+    "json": {
+      "v": 1,
+      "t": "evt",
+      "id": "01J00000000000000000000001",
+      "body": {
+        "jsonrpc": "2.0",
+        "method": "notifications/progress",
+        "params": {
+          "progressToken": "tok-1",
+          "progress": 0.5,
+          "total": 1.0,
+          "message": "working"
+        }
+      }
+    }
+  },
+  {
+    "name": "res",
+    "json": {
+      "v": 1,
+      "t": "res",
+      "id": "01J00000000000000000000001",
+      "body": {
+        "jsonrpc": "2.0",
+        "id": 1,
+        "result": {
+          "content": [{ "type": "text", "text": "hello world" }],
+          "isError": false
+        }
+      }
+    }
+  },
+  {
+    "name": "cancel",
+    "json": {
+      "v": 1,
+      "t": "cancel",
+      "id": "01J00000000000000000000001",
+      "reason": "client_disconnected"
+    }
+  },
+  {
+    "name": "catalog",
+    "json": {
+      "v": 1,
+      "t": "catalog",
+      "profile": "university",
+      "etag": "sha256:abcdef0123456789",
+      "tools": [
+        {
+          "name": "hello__greet",
+          "description": "Greet the user",
+          "inputSchema": {
+            "type": "object",
+            "properties": { "name": { "type": "string" } }
+          },
+          "annotations": {
+            "readOnlyHint": true,
+            "destructiveHint": false,
+            "idempotentHint": true,
+            "openWorldHint": false
+          }
+        }
+      ]
+    }
+  },
+  {
+    "name": "notify",
+    "json": {
+      "v": 1,
+      "t": "notify",
+      "profile": "university",
+      "body": {
+        "jsonrpc": "2.0",
+        "method": "notifications/tools/list_changed"
+      }
+    }
+  },
+  {
+    "name": "consent_req",
+    "json": {
+      "v": 1,
+      "t": "consent_req",
+      "cid": "c_01J00000000000000000000002",
+      "client": {
+        "id": "https://claude.ai/oauth/mcp-oauth-client-metadata",
+        "name": "Claude",
+        "redirect_host": "claude.ai"
+      },
+      "profile": "university",
+      "scopes": ["tools:read", "tools:write"],
+      "match_code": "42",
+      "expires_at": 1798000300
+    }
+  },
+  {
+    "name": "consent_res_approved",
+    "json": {
+      "v": 1,
+      "t": "consent_res",
+      "cid": "c_01J00000000000000000000002",
+      "approved": true,
+      "grant": "eyJhbGciOiJFUzI1NiIsInR5cCI6InlhZG9yaS1ncmFudCtqd3QifQ.e30.AAAA"
+    }
+  },
+  {
+    "name": "consent_res_denied",
+    "json": {
+      "v": 1,
+      "t": "consent_res",
+      "cid": "c_01J00000000000000000000002",
+      "approved": false
+    }
+  },
+  {
+    "name": "revoke",
+    "json": {
+      "v": 1,
+      "t": "revoke",
+      "grant_id": "g_01J00000000000000000000003"
+    }
+  },
+  {
+    "name": "ping",
+    "json": {
+      "v": 1,
+      "t": "ping"
+    }
+  },
+  {
+    "name": "ping_with_ts",
+    "json": {
+      "v": 1,
+      "t": "ping",
+      "ts": 1798000000
+    }
+  },
+  {
+    "name": "pong",
+    "json": {
+      "v": 1,
+      "t": "pong"
+    }
+  },
+  {
+    "name": "bye",
+    "json": {
+      "v": 1,
+      "t": "bye",
+      "reason": "restarting",
+      "retry_after_ms": 2000
+    }
+  },
+  {
+    "name": "unknown_field_ignored",
+    "ignore_extra_keys": true,
+    "json": {
+      "v": 1,
+      "t": "ping",
+      "future_field": "ignored",
+      "nested_extra": { "a": 1 }
+    }
+  }
+]

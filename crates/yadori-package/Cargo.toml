@@ -1,0 +1,18 @@
+[package]
+name = "yadori-package"
+version.workspace = true
+edition.workspace = true
+publish.workspace = true
+
+[dependencies]
+base64 = "0.23"
+ed25519-dalek = { version = "3", features = ["zeroize"] }
+hex = "0.4"
+rand = "0.10"
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+sha2 = "0.11"
+thiserror = "2"
+yadori-manifest = { path = "../yadori-manifest" }
+zeroize = "1"
+zip = { version = "9", default-features = false, features = ["deflate"] }

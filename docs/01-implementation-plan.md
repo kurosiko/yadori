@@ -1,5 +1,7 @@
 # Yadori 実装計画書
 
+正式名称は **Yadori**。2026-12-23 に構想レビューの Q5 を確定した。
+
 - バージョン: 0.1 (2026-12-23)
 - 前提資料: [00-concept-review.md](00-concept-review.md)(構想レビューと決定事項 D1〜D9)
 - テストとデバッグ: [02-testing-and-debugging.md](02-testing-and-debugging.md)
@@ -224,7 +226,7 @@ sequenceDiagram
 | 暗号 | `p256` / `ecdsa`(検証)、`sha2`、`zeroize` | |
 | ログ | `tracing`、Android は logcat 出力層、アプリ内表示用のリングバッファ層 | |
 | リレー | TypeScript、Cloudflare Workers、Durable Objects (SQLite ストレージ、WebSocket Hibernation)、Hono、`jose` | Modile Relay の資産を移植する |
-| リレーのテスト | Vitest + `@cloudflare/vitest-pool-workers`、`wrangler dev` | |
+| リレーのテスト | Vitest + `@cloudflare/vitest-plugin`、`wrangler dev` | |
 | 互換性検証 | MCP Inspector、公式 TS SDK のクライアント、Claude Code | |
 | ツール管理 | mise (Rust、Node、Java)、Android SDK/NDK | Modile と同じ |
 | CI | GitHub Actions | §8 の M0 を参照 |
@@ -311,7 +313,7 @@ SIGNATURE            # Ed25519 署名 (JSON: {alg, public_key, files_sha256, sig
   "runtime": { "kind": "wasm-component", "world": "yadori:plugin/plugin@0.1.0", "entrypoint": "plugin.wasm" },
   "permissions": {
     "network": [
-      { "host": "moodle51.u-toyama.ac.jp", "schemes": ["https"], "ports": [443] }
+      { "host": "moodle.example.edu", "schemes": ["https"], "ports": [443] }
     ],
     "storage": { "kind": "private", "quota_mb": 10 },
     "notifications": true,
@@ -775,11 +777,11 @@ flowchart LR
 
 作業:
 
-- [ ] モノレポの骨組み(§6 のディレクトリ、空のクレート、`mise.toml`、`rust-toolchain.toml`、`.editorconfig`)
-- [ ] CI: `rust.yml`(fmt / clippy `-D warnings` / test / cargo-deny)、`relay.yml`(tsc / vitest)、`android.yml`(assembleDebug / lint / unit test)、`plugins.yml`(wasm32-wasip2 のビルド)
-- [ ] `scripts/build-android-libs.sh`(cargo-ndk → `android/core-bridge/src/main/jniLibs`、UniFFI のバインディング生成)
-- [ ] **S1 `spike/wasmtime-android`**: 最小の Android アプリから Rust を呼び、`hello` コンポーネントを Cranelift と Pulley の両方で実行する。計測項目: コンパイル時間、実行時間、APK サイズの増分、Android 14/15/16 実機での動作
-- [ ] **S2 `spike/relay-wake-latency`**: DO の WebSocket Hibernation と FCM の高優先度メッセージで、スリープ中の端末(`dumpsys deviceidle force-idle`)を起こし、WebSocket 接続までの遅延を 50 回測る。6 時間の FGS 上限を短縮した状態で `onTimeout` の挙動も確認する
+- [x] モノレポの骨組み(§6 のディレクトリ、空のクレート、`mise.toml`、`rust-toolchain.toml`、`.editorconfig`)
+- [x] CI: `rust.yml`(fmt / clippy `-D warnings` / test / cargo-deny)、`relay.yml`(tsc / vitest)、`android.yml`(assembleDebug / lint / unit test)、`plugins.yml`(wasm32-wasip2 のビルド)
+- [x] `scripts/build-android-libs.sh`(cargo-ndk → `android/core-bridge/src/main/jniLibs`、UniFFI のバインディング生成)
+- [x] **S1 `spike/wasmtime-android`**: 最小の Android アプリから Rust を呼び、`hello` コンポーネントを Cranelift と Pulley の両方で実行する。計測項目: コンパイル時間、実行時間、APK サイズの増分、Android 14/15/16 実機での動作
+- [x] **S2 `spike/relay-wake-latency`**: DO の WebSocket Hibernation と FCM の高優先度メッセージで、スリープ中の端末(`dumpsys deviceidle force-idle`)を起こし、WebSocket 接続までの遅延を 50 回測る。6 時間の FGS 上限を短縮した状態で `onTimeout` の挙動も確認する
 - [ ] **S3 `spike/client-compat`**: 固定ツール 1 個を返す最小の MCP サーバーを workers.dev に置き、端末ごとの URL・OAuth (CIMD/DCR)・`isError`・SSE・タイムアウト(30/60/90 秒の遅延応答)を ChatGPT / Claude / Claude Code / Inspector で確認する
 - [ ] 検証結果を `docs/spikes/S1..S3.md` と ADR に記録し、[レビュー §6](00-concept-review.md) の Q1〜Q5 を確定させる
 
@@ -789,19 +791,22 @@ flowchart LR
 - S1〜S3 の結果が文書化され、FGS の種類、Wake のタイムアウト、Cranelift と Pulley のどちらを既定にするかが ADR で決まっている
 - 計測結果が §1.3 の目標を満たさない場合、計画の修正案が書かれている
 
+> [!NOTE]
+> 2026-12-23、S2 の強制 Doze 下 50 回実配信本計測（50/50 成功・`connected_ms` p50 `787 ms` / p95 `1014 ms`）、`onTimeout` 後の実高優先度 FCM 拒否ハンドリング（`D-M0-S2-2`）、および全一時リソースのクリーンアップ（`D-M0-S2-CLEANUP`）が完了し、ADR-0006 の実行方式（Cranelift）・FGS 種別（`dataSync`）・Wake 期限（15 秒）が確定した。S3 の ChatGPT / Claude Web 実画面接続確認および呼び出しタイムアウトの最終確認のみ [docs/verification/deferred.md](verification/deferred.md) で継続管理する。
+
 ### M1: コアとランタイム — `feat/m1-core-runtime`
 
 作業:
 
-- [ ] `wit/yadori-plugin` v0.1.0 と `sdk/rust/yadori-plugin-sdk`(`#[yadori::tool]` マクロ)
-- [ ] `yadori-manifest`(型、JSON Schema、検証ルール §7.1)
-- [ ] `yadori-package`(zip の安全性、署名と検証、TOFU)
-- [ ] `yadori-runtime`(Engine、事前コンパイルとキャッシュ、Linker の能力制御、静的な import 検査、制限、Egress Guard)
-- [ ] `yadori-policy`(§7.4 の全規則。表駆動テスト 50 ケース以上)
-- [ ] `yadori-store`(マイグレーション、KV、監査ログ、封印済み秘密情報)
-- [ ] `yadori-mcp`(ツールの集約、`tools/call`、`isError` への変換、キャンセル、progress)、stdio / HTTP transport
-- [ ] `yadori-core`(ファサード、`Platform` trait)、`yadori-hostd`、`yadori-cli`
-- [ ] `plugins/hello`、`plugins/echo-http`、`plugins/testing/evil-*`(M6 で完成させるスイートのうち、ランタイムに関わるものを先に作る)
+- [x] `wit/yadori-plugin` v0.1.0 と `sdk/rust/yadori-plugin-sdk`(`export_plugin!` マクロ、Rust `wasm32-wasip2` 向け `wasi:cli/*` 空スタブ対応は [ADR-0007](adr/0007-wasip2-std-cli-stubs.md))
+- [x] `yadori-manifest`(型、JSON Schema、検証ルール §7.1)
+- [x] `yadori-package`(zip の安全性、署名と検証、TOFU)
+- [x] `yadori-runtime`(Engine、事前コンパイルとキャッシュ、Linker の能力制御、静的な import 検査、制限、Egress Guard)
+- [x] `yadori-policy`(§7.4 の全規則。表駆動テスト 49 ケース + 境界検査 11 ケース + proptest 3 件)
+- [x] `yadori-store`(マイグレーション、KV、監査ログ、封印済み秘密情報)
+- [x] `yadori-mcp`(ツールの集約、`tools/call`、`isError` への変換、キャンセル、progress)、stdio / HTTP transport
+- [x] `yadori-core`(ファサード、`Platform` trait)、`yadori-hostd`、`yadori-cli`
+- [x] `plugins/hello`、`plugins/echo-http`、`plugins/testing/evil-*`(M6 で完成させるスイートのうち、ランタイムに関わるものを先に作る)
 
 受け入れ条件:
 
@@ -815,14 +820,14 @@ flowchart LR
 
 作業:
 
-- [ ] `relay/`(Hono、ルート §7.7、`DeviceHub` DO、SQLite スキーマ)
-- [ ] MCP のセッション層(`initialize` の交渉、`Mcp-Session-Id`、カタログからの `tools/list`、`tools/call` の転送、SSE、GET ストリーム、DELETE)
-- [ ] OAuth AS(メタデータ、`/authorize` の照合コード画面、`/token`、PKCE、CIMD の取得と検証、DCR、リフレッシュのローテーション)
-- [ ] 端末署名グラントの発行・検証・失効(Rust と TS の両方)
-- [ ] `yadori-proto` から TS の型を生成し、フレームの互換性テスト(Rust と TS で同じ fixture を読む)
-- [ ] `yadori-tunnel`(接続、端末 JWT、再接続、多重化、`cancel`)
-- [ ] FCM 送信の実装(M2 ではモックし、実機は M3)
-- [ ] hostd の `--relay` モード(同意はターミナルで行う)
+- [x] `relay/`(Hono、ルート §7.7、`DeviceHub` DO、SQLite スキーマ)
+- [x] MCP のセッション層(`initialize` の交渉、`Mcp-Session-Id`、カタログからの `tools/list`、`tools/call` の転送、SSE、GET ストリーム、DELETE)
+- [x] OAuth AS(メタデータ、`/authorize` の照合コード画面、`/token`、PKCE、CIMD の取得と検証、DCR、リフレッシュのローテーション)
+- [x] 端末署名グラントの発行・検証・失効(Rust と TS の両方)
+- [x] `yadori-proto` から TS の型を生成し、フレームの互換性テスト(Rust と TS で同じ fixture を読む)
+- [x] `yadori-tunnel`(接続、端末 JWT、再接続、多重化、`cancel`)
+- [x] FCM 送信の実装(M2 ではモックし、実機は M3)
+- [x] hostd の `--relay` モード(同意はターミナルで行う)
 
 受け入れ条件:
 
@@ -832,17 +837,20 @@ flowchart LR
 - 要求と応答の本文がリレーのログとストレージに残らないことを、テストで確認する
 - トンネルが切れているときに 15 秒で「端末が応答しません」の `isError` が返る
 
+> [!NOTE]
+> 2026-12-23、M2 の全作業と自動検証（[docs/verification/m2.md](verification/m2.md)）を完了。staging (`workers.dev`) での Claude / ChatGPT 実画面接続は外部クライアント操作を伴うため [docs/verification/deferred.md](verification/deferred.md) の `D-M2-STAGING-1` として保留し、完了扱いにはしない。
+
 ### M3: Android 基盤 — `feat/m3-android-shell`
 
 作業:
 
-- [ ] Gradle の構成(`app`、`core-bridge`)、Version Catalog、ビルドフレーバー(`github` / `play`)
-- [ ] UniFFI の統合、`YadoriApp` での初期化、`PlatformBridge`
-- [ ] `KeystoreManager`(端末鍵、封印鍵、StrongBox を優先)
-- [ ] 端末登録、FCM(`google-services`)、`YadoriMessagingService`
-- [ ] `TunnelService`(FGS、通知、アイドル停止、`onTimeout`、累計時間の記録)
-- [ ] 接続を追加する流れ(プロファイル作成 → URL と QR → 同意通知 → `ConsentActivity`)
-- [ ] Home 画面と最小の Connections 画面。テスト用に `hello` を同梱(assets から初回起動時にインストール)
+- [x] Gradle の構成(`app`、`core-bridge`)、Version Catalog、ビルドフレーバー(`github` / `play`)
+- [x] UniFFI の統合、`YadoriApp` での初期化、`PlatformBridge`
+- [x] `KeystoreManager`(端末鍵、封印鍵、StrongBox を優先)
+- [x] 端末登録、FCM(`google-services`)、`YadoriMessagingService`
+- [x] `TunnelService`(FGS、通知、アイドル停止、`onTimeout`、累計時間の記録)
+- [x] 接続を追加する流れ(プロファイル作成 → URL と QR → 同意通知 → `ConsentActivity`)
+- [x] Home 画面と最小の Connections 画面。テスト用に `hello` を同梱(assets から初回起動時にインストール)
 
 受け入れ条件:
 
@@ -851,16 +859,19 @@ flowchart LR
 - 同意画面で拒否すると、クライアント側で認可エラーになる
 - 6 時間の FGS 上限を短縮した状態で、クラッシュしない
 
+> [!NOTE]
+> 2026-12-23、M3 の非 ADB 範囲（実装・同梱 `hello.yadori`・lint・JVM 単体テスト・両フレーバー APK 検査）を [docs/verification/m3.md](verification/m3.md) で完了。上記の実機 / ADB / Firebase 受け入れ確認は [docs/verification/deferred.md](verification/deferred.md) の `D-M3-*` としてスキップ・記録し、完了扱いにはしない。
+
 ### M4: 権限 UI とプラグイン管理 — `feat/m4-permissions-ui`
 
 作業:
 
-- [ ] SAF でのファイル選択 → `inspect_package` → 権限の確認画面(能力、ネットワーク先、ツール、警告、発行者鍵の指紋)
-- [ ] Plugins タブ(一覧、有効・無効、更新、削除)と詳細画面(ツールごとのポリシー、`allow-until`)
-- [ ] `config_schema` からのフォーム自動生成、秘密情報の入力(マスク表示、上書きのみ可)
-- [ ] `ask` の承認通知(アクションボタン 3 つ、タイムアウト時に通知を消す)
-- [ ] Security タブ、Logs タブ(監査ログ、絞り込み、エクスポート)
-- [ ] プロファイルの編集(含めるプラグイン、プロファイルごとのポリシー)、カタログの再送、「AI 側で更新してください」の案内
+- [x] SAF でのファイル選択 → `inspect_package` → 権限の確認画面(能力、ネットワーク先、ツール、警告、発行者鍵の指紋)
+- [x] Plugins タブ(一覧、有効・無効、更新、削除)と詳細画面(ツールごとのポリシー、`allow-until`)
+- [x] `config_schema` からのフォーム自動生成、秘密情報の入力(マスク表示、上書きのみ可)
+- [x] `ask` の承認通知(アクションボタン 3 つ、タイムアウト時に通知を消す)
+- [x] Security タブ、Logs タブ(監査ログ、絞り込み、エクスポート)
+- [x] プロファイルの編集(含めるプラグイン、プロファイルごとのポリシー)、カタログの再送、「AI 側で更新してください」の案内
 
 受け入れ条件:
 
@@ -868,6 +879,9 @@ flowchart LR
 - 書き込み系のツールを呼ぶと承認通知が出て、許可・拒否・タイムアウトがそれぞれ AI 側に正しく伝わる
 - Compose UI テスト: インストールの流れ、ポリシー変更、失効
 - TalkBack で主要な画面を操作できる。フォントサイズ 200% でもレイアウトが崩れない
+
+> [!NOTE]
+> 2026-12-23、M4 の非 ADB 範囲（UI 実装・JVM 単体テスト・Compose UI テストのコンパイル・lint・APK 検査）は [docs/verification/m4.md](verification/m4.md) に記録。実機での `echo-http` + Claude 接続、承認通知の実連携、Compose 計測テスト実行、TalkBack / フォントサイズ 200% の実画面確認は [docs/verification/deferred.md](verification/deferred.md) の `D-M4-*` としてスキップ・記録し、完了扱いにはしない。
 
 ### M5: Modile の移植 — `feat/m5-modile-plugin`
 
@@ -879,22 +893,28 @@ flowchart LR
 - 提出系のツールは、`ask` で承認したとき、または `allow-until` の期間中だけ実行される
 - プラグインのネットワーク先が、マニフェストのドメインに限られていることを監査ログで確認できる
 
+> [!NOTE]
+> 2026-12-23、[ADR-0008](adr/0008-modile-plugin-self-contained.md) に基づき `plugins/modile`（読み取り 15 + 変更・提出 8 の計 23 ツール）を自己完結型 WASM コンポーネントとして実装し、fixture ベースの `YadoriCore` 統合テスト（`crates/yadori-core/tests/modile_plugin.rs`）で全 15 読み取りツール・`ask`/`allow-until`・Egress Guard・監査ログ秘密情報非漏洩を [docs/verification/m5.md](verification/m5.md) で検証済み。実 Moodle サイト・Android 実機・ChatGPT / Claude での確認は [docs/verification/deferred.md](verification/deferred.md) の `D-M5-LIVE-1` として保留し、完了扱いにはしない。
+
 ### M6: 堅牢化とベータ — `feat/m6-hardening`
 
 作業:
 
-- [ ] 悪意あるプラグインのテストスイートを完成させる([02-testing-and-debugging.md](02-testing-and-debugging.md) §2.2 の一覧)
-- [ ] 脅威モデル(STRIDE)の文書化とセルフレビュー。`cargo-deny` / `cargo-audit` / `npm audit` / Android lint の security ルール
-- [ ] 常駐モード(F-24)
+- [x] 悪意あるプラグインのテストスイートを完成させる([02-testing-and-debugging.md](02-testing-and-debugging.md) §2.2 の一覧)
+- [x] 脅威モデル(STRIDE)の文書化とセルフレビュー。`cargo-deny` / `cargo-audit` / `npm audit` / Android lint の security ルール
+- [x] 常駐モード(F-24)
 - [ ] 24 時間のソークテスト(Wake 100 回、成功率 99% 以上)、Battery Historian による計測
-- [ ] クライアント互換性の表を更新する
-- [ ] リリースの自動化(タグ → 署名済み APK と SHA256SUMS → GitHub Releases、リレーを production にデプロイ)
-- [ ] ユーザー向けドキュメント(セットアップ、権限、セルフホスト)とプラグイン開発ガイド
+- [x] クライアント互換性の表を更新する
+- [x] リリースの自動化(タグ → 署名済み APK と SHA256SUMS → GitHub Releases、リレーを production にデプロイ)
+- [x] ユーザー向けドキュメント(セットアップ、権限、セルフホスト)とプラグイン開発ガイド
 
 受け入れ条件:
 
 - §1.3 の成功指標をすべて満たす(満たせない項目は理由と対策を記録)
 - `v0.1.0-beta.1` のタグを打ち、GitHub Releases に公開する
+
+> [!NOTE]
+> 2026-12-23、M6 の非 ADB 範囲（悪意あるプラグインスイート完結、STRIDE 脅威モデルと依存関係/Lint スキャン、常駐モード F-24、`contract.yml`/`e2e.yml`/`release.yml`、ユーザー／プラグイン開発者ドキュメント、互換性表更新）は [docs/verification/m6.md](verification/m6.md) に記録。24 時間ソークテスト、Battery Historian 計測、および `v0.1.0-beta.1` タグ打刻・公開は [docs/verification/deferred.md](verification/deferred.md) の `D-M6-*` として保留し、完了扱いにはしない（`cargo-audit` 未導入のため `cargo deny check advisories` で代替）。
 
 ---
 

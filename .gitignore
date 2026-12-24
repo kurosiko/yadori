@@ -6,6 +6,7 @@
 *.cwasm
 *.yadori
 !plugins/testing/fixtures/**/*.yadori
+!android/app/src/main/assets/plugins/hello.yadori
 
 # Node / Cloudflare
 node_modules/
@@ -18,6 +19,9 @@ android/.gradle/
 android/build/
 android/**/build/
 android/local.properties
+android/core-bridge/generated/
+android/*.hprof
+android/.kotlin/
 android/core-bridge/src/main/jniLibs/
 android/app/google-services.json
 *.jks

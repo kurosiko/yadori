@@ -1,0 +1,98 @@
+name: Release
+on:
+  push:
+    tags:
+      - 'v*'
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  build-android:
+    name: release-android
+    runs-on: ubuntu-latest
+    timeout-minutes: 50
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Install Android SDK 37 and NDK
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -maxdepth 3 -name sdkmanager -type f | sort -V | tail -n 1)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;30.0.16248370'
+      - run: rustup show
+      - run: rustup target add wasm32-wasip2 aarch64-linux-android x86_64-linux-android
+      - run: cargo install cargo-ndk --version 4.1.2 --locked
+      - name: Build release native libs (preserving symbols)
+        env:
+          ANDROID_NDK_HOME: ${{ env.ANDROID_HOME }}/ndk/30.0.16248370
+        run: ./scripts/build-android-libs.sh --release --keep-symbols dist/symbols
+      - name: Decode optional Android release keystore
+        id: keystore
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+        run: |
+          if [ -n "${ANDROID_KEYSTORE_BASE64}" ]; then
+            ks="${RUNNER_TEMP}/yadori-release.jks"
+            printf '%s' "${ANDROID_KEYSTORE_BASE64}" | base64 -d > "${ks}"
+            chmod 600 "${ks}"
+            echo "keystore_path=${ks}" >> "${GITHUB_OUTPUT}"
+          fi
+      - name: Decode optional Firebase google-services.json
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -n "${GOOGLE_SERVICES_JSON_BASE64}" ]; then
+            printf '%s' "${GOOGLE_SERVICES_JSON_BASE64}" | base64 -d > android/app/google-services.json
+            chmod 600 android/app/google-services.json
+          fi
+      - name: Build release APKs
+        working-directory: android
+        env:
+          YADORI_KEYSTORE_PATH: ${{ steps.keystore.outputs.keystore_path }}
+          YADORI_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          YADORI_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          YADORI_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          YADORI_DEFAULT_RELAY_URL: https://yadori.kurosiko.com
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            export YADORI_VERSION_NAME="${GITHUB_REF_NAME#v}"
+          fi
+          ./gradlew --no-daemon assembleGithubRelease assemblePlayRelease
+      - name: Clean up temporary release keystore and Firebase config
+        if: always()
+        run: rm -f "${RUNNER_TEMP}/yadori-release.jks" android/app/google-services.json
+      - name: Collect artifacts and checksums
+        run: |
+          mkdir -p dist/release
+          cp android/app/build/outputs/apk/github/release/*.apk dist/release/
+          cp android/app/build/outputs/apk/play/release/*.apk dist/release/
+          tar -czf dist/release/yadori-ffi-symbols.tar.gz -C dist/symbols .
+          (cd dist/release && sha256sum * > SHA256SUMS.txt)
+      - uses: actions/upload-artifact@v4
+        with:
+          name: yadori-release
+          path: dist/release/
+      - if: startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          prerelease_flag=""
+          case "${GITHUB_REF_NAME}" in
+            *-*) prerelease_flag="--prerelease" ;;
+          esac
+          gh release create "${GITHUB_REF_NAME}" dist/release/* \
+            --title "Yadori ${GITHUB_REF_NAME}" \
+            --generate-notes \
+            ${prerelease_flag}
+
+  # Production relay (`yadori-relay-prod` -> https://yadori.kurosiko.com) is deployed via
+  # Cloudflare Workers Git Integration (watching `main` / `relay/*`) or manual
+  # `wrangler deploy --env production`. See `relay/README.md`.

@@ -1,0 +1,25 @@
+{
+  "schema_version": 1,
+  "id": "echo_http",
+  "name": "Echo HTTP",
+  "version": "0.1.0",
+  "description": "Sample HTTP egress plugin",
+  "runtime": {
+    "kind": "wasm-component",
+    "world": "yadori:plugin/plugin@0.1.0",
+    "entrypoint": "plugin.wasm"
+  },
+  "permissions": {
+    "network": [
+      { "host": "api.example.com", "schemes": ["https"], "ports": [443] }
+    ]
+  },
+  "tools": [
+    {
+      "name": "fetch",
+      "title": "Fetch URL",
+      "annotations": { "readOnlyHint": true, "openWorldHint": true },
+      "default_policy": "allow"
+    }
+  ]
+}
