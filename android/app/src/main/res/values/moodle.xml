@@ -1,0 +1,30 @@
+<resources>
+    <string name="moodle_sites">Moodle sites</string>
+    <string name="moodle_site">Site %1$d</string>
+    <string name="moodle_add">Add site</string>
+    <string name="moodle_empty">Add a Moodle URL and sign in with a token or your username and password.</string>
+    <string name="moodle_default">Default</string>
+    <string name="moodle_make_default">Use by default</string>
+    <string name="moodle_missing">Choose a default site in Edit.</string>
+    <string name="moodle_ready">Credentials saved</string>
+    <string name="moodle_pending">Credentials needed</string>
+    <string name="moodle_url">Moodle URL</string>
+    <string name="moodle_alias">Nickname (optional)</string>
+    <string name="moodle_advanced">Advanced settings</string>
+    <string name="moodle_service">Service short name</string>
+    <string name="moodle_auth">Credentials</string>
+    <string name="moodle_token">Token</string>
+    <string name="moodle_login">Username and password</string>
+    <string name="moodle_username">Username</string>
+    <string name="moodle_password">Password</string>
+    <string name="moodle_keep">Leave blank to keep saved values. A saved token takes priority over password login.</string>
+    <string name="moodle_invalid_url">Enter an HTTPS URL without credentials, query or fragment.</string>
+    <string name="moodle_duplicate">This nickname is already in use.</string>
+    <string name="moodle_failed">Could not save all changes. Check the fields and retry.</string>
+    <string name="moodle_reuse">Saved credentials will be sent to the new URL. Check the destination before saving.</string>
+    <string name="moodle_remove">Remove site</string>
+    <string name="moodle_remove_confirm">Remove the URL and site settings? Saved credentials will remain in this slot.</string>
+    <string name="moodle_both">Both</string>
+    <string name="moodle_recovery">Save both the token and login details for automatic token recovery.</string>
+    <string name="moodle_continue">Continue</string>
+</resources>
