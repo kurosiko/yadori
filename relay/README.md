@@ -56,6 +56,19 @@ npx wrangler deploy --dry-run --env staging
 npx wrangler deploy --env staging
 ```
 
+### Cloudflare Workers Git Integration (recommended for `production`)
+
+For `yadori-relay-prod` (`https://yadori.kurosiko.com`), connect the GitHub repository in **Cloudflare Dashboard → Workers & Pages → `yadori-relay-prod` → Settings → Builds** so pushes to `main` automatically deploy without storing `CLOUDFLARE_API_TOKEN` in GitHub Actions:
+
+| Setting | Value |
+|---|---|
+| Repository | `kurosiko/yadori` |
+| Production branch | `main` |
+| Root directory | `relay` |
+| Build command | `npm ci` |
+| Deploy command | `npx --no-install wrangler deploy --env production` |
+| Watch paths | `relay/*` |
+
 ## Environment variables
 
 | Variable | Default | Description |

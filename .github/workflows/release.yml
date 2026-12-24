@@ -21,8 +21,12 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;30.0.16248370'
+      - name: Install Android SDK 37 and NDK
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -maxdepth 3 -name sdkmanager -type f | sort -V | tail -n 1)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;30.0.16248370'
       - run: rustup show
       - run: rustup target add wasm32-wasip2 aarch64-linux-android x86_64-linux-android
       - run: cargo install cargo-ndk --version 4.1.2 --locked
@@ -89,28 +93,6 @@ jobs:
             --generate-notes \
             ${prerelease_flag}
 
-  deploy-relay-production:
-    name: release-relay-production
-    needs: build-android
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    environment: production
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "24"
-      - run: npm ci
-        working-directory: relay
-      - name: Deploy Cloudflare Workers relay (production)
-        working-directory: relay
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          if [ -z "${CLOUDFLARE_ACCOUNT_ID}" ]; then
-            unset CLOUDFLARE_ACCOUNT_ID
-          fi
-          npx --no-install wrangler deploy --env production
+  # Production relay (`yadori-relay-prod` -> https://yadori.kurosiko.com) is deployed via
+  # Cloudflare Workers Git Integration (watching `main` / `relay/*`) or manual
+  # `wrangler deploy --env production`. See `relay/README.md`.
