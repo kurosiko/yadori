@@ -20,7 +20,14 @@ dependencies {
 }
 
 tasks.withType<Test>().configureEach {
-    val hostLibs = rootProject.file("../target/debug")
+    val cargoTargetDir = providers.environmentVariable("CARGO_TARGET_DIR").orNull?.takeIf { it.isNotBlank() }
+    val targetRoot = if (cargoTargetDir != null) {
+        val raw = File(cargoTargetDir)
+        if (raw.isAbsolute) raw else rootProject.file("..").resolve(raw)
+    } else {
+        rootProject.file("../target")
+    }
+    val hostLibs = targetRoot.resolve("debug")
     inputs.files(fileTree(hostLibs) { include("*yadori_ffi.*") })
     systemProperty("jna.library.path", hostLibs.absolutePath)
 }
