@@ -28,7 +28,7 @@ ADB 実機・手動操作・外部クライアントなど、現時点で未実�
 | `D-M6-SOAK-1` | M6 ソーク | 24 時間ソークテスト（15 分ごと 96〜100 回 Wake、成功率 99% 以上、p50 4 秒以下 / p95 8 秒以下） | スキップ（自動計測スクリプト整備済み） | `scripts/soak-test.mjs` を作成・スモークテスト合格済み（[m6.md](m6.md)）。24 時間放置環境が整い次第実行 |
 | `D-M6-BATTERY-1` | M6 計測 | Battery Historian による 24 時間バッテリー消費計測（オンデマンド待機中の消費 +1% 以内、Pixel＋省電力強化端末） | スキップ（自動計測スクリプト整備済み） | `scripts/battery-collect.sh` を作成・構文確認済み（[m6.md](m6.md)）。実機 2 台以上・24 時間計測環境が整い次第実行 |
 | `D-M6-APK-SIZE-1` | M6 最適化 | リリース APK の `arm64-v8a` ABI split および R8（`isMinifyEnabled` / `isShrinkResources` + JNA/UniFFI keep ルール）有効化で §1.3 の 40 MB 以下を達成・実機起動確認 | 完了（Pixel 6 Pro） | 2026-12-23、R8 + `arm64-v8a` 限定で `github` `25,824,444` バイト（24.6 MiB）・`play` `25,824,252` バイト（24.6 MiB）を達成し、Pixel 6 Pro 実機コールド起動（620 ms・JNA/R8 エラー 0・`hello` 自動インストール）を確認（[m6.md](m6.md)） |
-| `D-M6-RELEASE-1` | M6 リリース | `v0.1.0-beta.1` タグ打刻、署名済み APK の GitHub Releases 公開、production リレーのデプロイ | 保留 | 上記の保留実機・実クライアント検証およびリリース署名鍵設定の完了後に実施する（`release.yml` ワークフロー自体は整備済み） |
+| `D-M6-RELEASE-1` | M6 リリース | `v0.1.0-beta.1` タグ打刻、署名済み APK の GitHub Releases 公開、production リレーのデプロイ | 実施中（`v0.1.0-beta.1` 準備完了・タグ公開手順中） | 2026-12-24、Apache-2.0 公開・`https://yadori.kurosiko.com` 本番リレー稼働・Spark Firebase (`yadori-prod-98b189`, `billingEnabled=False`)・恒久リリース署名鍵 / `GOOGLE_SERVICES_JSON_BASE64` Secrets 登録完了（長期計測 `D-M6-SOAK-1` / `D-M6-BATTERY-1` は v1.0 向けに継続保留、[m6.md](m6.md)） |
 
 ## 各項目の詳細
 
@@ -71,7 +71,8 @@ ADB 実機・手動操作・外部クライアントなど、現時点で未実�
 - [ADR-0008](../adr/0008-modile-plugin-self-contained.md) により `plugins/modile` を自己完結型 WASM コンポーネント（23 ツール）として実装し、fixture 統合テストと `yadori-plugin-sdk::auth` 自動再ログイン復旧テスト（[m5.md](m5.md)）を完了。
 - 2026-12-23、匿名化済みローカル実 Moodle 読み取りチェック（URL・組織・件数・内容は一切非出力）で 9 ツール合格・データなしスキップ 4・`ERR_UPSTREAM` 2（`get_timeline_courses`、`get_grades`）・`write_guard=PASS`・監査ログ非漏洩を確認。Android 実機と ChatGPT / Claude 実画面からの確認は継続保留。
 
-### `D-M6-*`: M6 長期実機計測・正式ベータリリース公開の保留
+### `D-M6-*`: M6 長期実機計測・正式ベータリリース公開
 
 - `scripts/soak-test.mjs` および `scripts/battery-collect.sh` を整備・スモークテスト済み（[m6.md](m6.md)）。
-- `D-M6-SOAK-1`・`D-M6-BATTERY-1`・`D-M6-RELEASE-1` は 24 時間計測環境・外部クライアント・署名鍵が揃い次第実施し、それまで `v0.1.0-beta.1` タグ打刻は行わない。
+- `D-M6-SOAK-1`・`D-M6-BATTERY-1` は 24 時間計測環境が整い次第 v1.0 正式版前に実施する。
+- `D-M6-RELEASE-1`: 2026-12-24、所有者承認により両リポジトリ（`kurosiko/yadori`・`kurosiko/yadori-plugin-modile`）を Apache-2.0 で `public` 化し、本番リレー（`https://yadori.kurosiko.com`、Cloudflare Workers Git Integration 運用）・Spark 無料プラン Firebase（`yadori-prod-98b189`、`billingEnabled=False`、最小権限カスタムロール `yadoriProdFcmSender`）・恒久リリース署名鍵および GitHub Secrets 5 件を整備して `v0.1.0-beta.1` 公開へ進める（詳細は [m6.md](m6.md)）。
