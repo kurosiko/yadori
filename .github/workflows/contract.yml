@@ -1,6 +1,7 @@
 name: Contract
 on:
   push:
+    branches: [main, develop]
     paths:
       - 'crates/yadori-proto/**'
       - 'relay/**'
@@ -10,21 +11,33 @@ on:
       - 'crates/yadori-proto/**'
       - 'relay/**'
       - '.github/workflows/contract.yml'
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
 permissions:
   contents: read
 jobs:
   contract:
     name: m6-contract
-    runs-on: ${{ vars.M0_RUNNER == 'ubuntu-latest' && 'ubuntu-latest' || 'yadori-m0' }}
+    runs-on: ${{ (github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name != github.repository) && 'ubuntu-latest' || (vars.M0_RUNNER == 'yadori-m0' && 'yadori-m0' || 'ubuntu-latest') }}
     timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
         with:
           persist-credentials: false
       - if: runner.environment == 'github-hosted'
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: contract
+      - if: runner.environment == 'github-hosted'
         uses: actions/setup-node@v4
         with:
           node-version: "24"
+          cache: npm
+          cache-dependency-path: relay/package-lock.json
       - run: cargo test --locked -p yadori-proto
       - run: npm ci && npx vitest run test/contract.test.ts
         working-directory: relay
+      - if: always() && runner.environment == 'self-hosted'
+        name: Show sccache stats
+        run: command -v sccache >/dev/null && sccache --show-stats || true
