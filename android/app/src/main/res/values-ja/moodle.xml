@@ -14,7 +14,7 @@
     <string name="moodle_service">サービス短縮名</string>
     <string name="moodle_auth">認証情報</string>
     <string name="moodle_token">トークン</string>
-    <string name="moodle_login">ユーザー名とパスワード</string>
+    <string name="moodle_login">パスワード</string>
     <string name="moodle_username">ユーザー名</string>
     <string name="moodle_password">パスワード</string>
     <string name="moodle_keep">空欄の項目は保存済みの値を維持します。トークンがあれば優先して使います。</string>
@@ -27,4 +27,6 @@
     <string name="moodle_both">両方</string>
     <string name="moodle_recovery">トークンの再取得用にユーザー名とパスワードも登録します。</string>
     <string name="moodle_continue">続ける</string>
+    <string name="moodle_pair">ユーザー名とパスワードを両方入力してください。</string>
+    <string name="moodle_blank">トークンやユーザー名に空白だけを指定することはできません。</string>
 </resources>

@@ -1,7 +1,10 @@
 package io.github.kurosiko.yadori.ui
 
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.semantics.Role
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.*
@@ -119,6 +122,16 @@ private fun MoodleEditor(
         Credentials.Token -> listOf(slot.token)
         Credentials.Both -> slot.secrets
     }
+    // Only the displayed method is submitted. Blank replacements keep the sealed value.
+    val editingLogin = slot.username in keys &&
+        (!drafts[slot.username].isNullOrEmpty() || !drafts[slot.password].isNullOrEmpty())
+    val missingLogin = editingLogin && (
+        (slot.username !in configured && drafts[slot.username].isNullOrBlank()) ||
+            (slot.password !in configured && drafts[slot.password].isNullOrEmpty())
+        )
+    val blankCredential = listOf(slot.token, slot.username).any { key ->
+        key in keys && drafts[key]?.let { it.isNotEmpty() && it.isBlank() } == true
+    }
     val reuse = slot.secrets.any { it in configured } &&
         normalized.trimEnd('/') != sites.values[slot.url].orEmpty().trimEnd('/')
 
@@ -180,10 +193,16 @@ private fun MoodleEditor(
                 )
                 if (duplicate) Text(stringResource(R.string.moodle_duplicate), color = MaterialTheme.colorScheme.error)
                 if (sites.active.any { it != slot } && sites.default != slot) {
-                    FilterChip(
-                        selected = makeDefault, onClick = { makeDefault = !makeDefault },
-                        label = { Text(stringResource(R.string.moodle_make_default)) },
-                    )
+                    Row(
+                        Modifier.fillMaxWidth().toggleable(
+                            value = makeDefault, role = Role.Checkbox, onValueChange = { makeDefault = it },
+                        ),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    ) {
+                        Checkbox(checked = makeDefault, onCheckedChange = null)
+                        Text(stringResource(R.string.moodle_make_default), Modifier.padding(vertical = 14.dp))
+                    }
                 }
                 Text(stringResource(R.string.moodle_auth), style = MaterialTheme.typography.titleSmall)
                 FlowRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
@@ -192,7 +211,14 @@ private fun MoodleEditor(
                         Credentials.Login to R.string.moodle_login,
                         Credentials.Both to R.string.moodle_both,
                     )) {
-                        FilterChip(mode == option, { mode = option }, label = { Text(stringResource(title)) })
+                        FilterChip(
+                            selected = mode == option,
+                            onClick = { mode = option },
+                            label = { Text(stringResource(title), style = MaterialTheme.typography.labelMedium) },
+                            leadingIcon = if (mode == option) {
+                                { SegmentedButtonDefaults.Icon(active = true) }
+                            } else null,
+                        )
                     }
                 }
                 if (mode == Credentials.Both) Text(stringResource(R.string.moodle_recovery))
@@ -205,11 +231,19 @@ private fun MoodleEditor(
                     }
                     OutlinedTextField(
                         drafts[secret].orEmpty(), { drafts[secret] = it }, Modifier.fillMaxWidth(),
-                        label = { Text(stringResource(label)) },
-                        placeholder = { if (secret in configured) Text(stringResource(R.string.badge_configured)) },
+                        label = {
+                            val status = if (secret in configured) " · " + stringResource(R.string.badge_configured) else ""
+                            Text(stringResource(label) + status)
+                        },
                         visualTransformation = PasswordVisualTransformation(),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Password),
                         singleLine = true,
+                    )
+                }
+                if (blankCredential || missingLogin) {
+                    Text(
+                        stringResource(if (blankCredential) R.string.moodle_blank else R.string.moodle_pair),
+                        color = MaterialTheme.colorScheme.error,
                     )
                 }
                 TextButton(onClick = { advanced = !advanced }) {
@@ -233,7 +267,7 @@ private fun MoodleEditor(
             Column {
                 if (failed) Text(stringResource(R.string.moodle_failed), color = MaterialTheme.colorScheme.error)
                 Button(
-                    enabled = valid && !duplicate,
+                    enabled = valid && !duplicate && !missingLogin && !blankCredential,
                     onClick = { if (reuse) confirmReuse = true else save() },
                 ) { Text(stringResource(R.string.action_save)) }
             }

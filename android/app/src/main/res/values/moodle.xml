@@ -14,7 +14,7 @@
     <string name="moodle_service">Service short name</string>
     <string name="moodle_auth">Credentials</string>
     <string name="moodle_token">Token</string>
-    <string name="moodle_login">Username and password</string>
+    <string name="moodle_login">Password</string>
     <string name="moodle_username">Username</string>
     <string name="moodle_password">Password</string>
     <string name="moodle_keep">Leave blank to keep saved values. A saved token takes priority over password login.</string>
@@ -27,4 +27,6 @@
     <string name="moodle_both">Both</string>
     <string name="moodle_recovery">Save both the token and login details for automatic token recovery.</string>
     <string name="moodle_continue">Continue</string>
+    <string name="moodle_pair">Enter both a username and a password.</string>
+    <string name="moodle_blank">The token or username cannot contain only spaces.</string>
 </resources>
