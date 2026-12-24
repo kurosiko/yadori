@@ -10,7 +10,7 @@ jobs:
   build-android:
     name: release-android
     runs-on: ubuntu-latest
-    timeout-minutes: 40
+    timeout-minutes: 50
     permissions:
       contents: write
     steps:
@@ -21,8 +21,13 @@ jobs:
         with:
           distribution: temurin
           java-version: '21'
-      - uses: android-actions/setup-android@v3
-      - run: sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;30.0.16248370'
+      - name: Install Android SDK 37 and NDK
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -maxdepth 3 -name sdkmanager -type f | sort -V | tail -n 1)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;30.0.16248370'
+      - run: rustup show
       - run: rustup target add wasm32-wasip2 aarch64-linux-android x86_64-linux-android
       - run: cargo install cargo-ndk --version 4.1.2 --locked
       - name: Build release native libs (preserving symbols)
@@ -40,6 +45,14 @@ jobs:
             chmod 600 "${ks}"
             echo "keystore_path=${ks}" >> "${GITHUB_OUTPUT}"
           fi
+      - name: Decode optional Firebase google-services.json
+        env:
+          GOOGLE_SERVICES_JSON_BASE64: ${{ secrets.GOOGLE_SERVICES_JSON_BASE64 }}
+        run: |
+          if [ -n "${GOOGLE_SERVICES_JSON_BASE64}" ]; then
+            printf '%s' "${GOOGLE_SERVICES_JSON_BASE64}" | base64 -d > android/app/google-services.json
+            chmod 600 android/app/google-services.json
+          fi
       - name: Build release APKs
         working-directory: android
         env:
@@ -47,10 +60,15 @@ jobs:
           YADORI_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
           YADORI_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
           YADORI_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
-        run: ./gradlew --no-daemon assembleGithubRelease assemblePlayRelease
-      - name: Clean up temporary release keystore
+          YADORI_DEFAULT_RELAY_URL: https://yadori.kurosiko.com
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            export YADORI_VERSION_NAME="${GITHUB_REF_NAME#v}"
+          fi
+          ./gradlew --no-daemon assembleGithubRelease assemblePlayRelease
+      - name: Clean up temporary release keystore and Firebase config
         if: always()
-        run: rm -f "${RUNNER_TEMP}/yadori-release.jks"
+        run: rm -f "${RUNNER_TEMP}/yadori-release.jks" android/app/google-services.json
       - name: Collect artifacts and checksums
         run: |
           mkdir -p dist/release
@@ -66,28 +84,15 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          prerelease_flag=""
+          case "${GITHUB_REF_NAME}" in
+            *-*) prerelease_flag="--prerelease" ;;
+          esac
           gh release create "${GITHUB_REF_NAME}" dist/release/* \
             --title "Yadori ${GITHUB_REF_NAME}" \
             --generate-notes \
-            --prerelease
+            ${prerelease_flag}
 
-  deploy-relay-production:
-    name: release-relay-production
-    needs: build-android
-    if: startsWith(github.ref, 'refs/tags/v')
-    runs-on: ubuntu-latest
-    environment: production
-    steps:
-      - uses: actions/checkout@v4
-        with:
-          persist-credentials: false
-      - uses: actions/setup-node@v4
-        with:
-          node-version: "24"
-      - run: npm ci
-        working-directory: relay
-      - name: Deploy Cloudflare Workers relay (production)
-        working-directory: relay
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-        run: npx --no-install wrangler deploy --env production
+  # Production relay (`yadori-relay-prod` -> https://yadori.kurosiko.com) is deployed via
+  # Cloudflare Workers Git Integration (watching `main` / `relay/*`) or manual
+  # `wrangler deploy --env production`. See `relay/README.md`.

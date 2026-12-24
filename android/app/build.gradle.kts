@@ -14,11 +14,30 @@ android {
     ndkVersion = libs.versions.ndk.get()
 
     defaultConfig {
+        val defaultRelayUrl = System.getenv("YADORI_DEFAULT_RELAY_URL")
+            ?.trim()
+            ?.trimEnd('/')
+            ?.takeIf { it.isNotEmpty() }
+            ?: "https://yadori.kurosiko.com"
+        val appVersionName = System.getenv("YADORI_VERSION_NAME")
+            ?.trim()
+            ?.takeIf { it.isNotEmpty() }
+            ?: "0.1.0-beta.1"
+        val appVersionCode = System.getenv("YADORI_VERSION_CODE")
+            ?.trim()
+            ?.toIntOrNull()
+            ?: 1
+
         applicationId = "io.github.kurosiko.yadori"
         minSdk = 29
         targetSdk = 37
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = appVersionCode
+        versionName = appVersionName
+        buildConfigField(
+            "String",
+            "DEFAULT_RELAY_URL",
+            "\"${defaultRelayUrl.replace("\\", "\\\\").replace("\"", "\\\"")}\"",
+        )
         testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
     }
 

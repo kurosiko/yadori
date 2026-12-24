@@ -313,7 +313,7 @@ SIGNATURE            # Ed25519 署名 (JSON: {alg, public_key, files_sha256, sig
   "runtime": { "kind": "wasm-component", "world": "yadori:plugin/plugin@0.1.0", "entrypoint": "plugin.wasm" },
   "permissions": {
     "network": [
-      { "host": "moodle51.u-toyama.ac.jp", "schemes": ["https"], "ports": [443] }
+      { "host": "moodle.example.edu", "schemes": ["https"], "ports": [443] }
     ],
     "storage": { "kind": "private", "quota_mb": 10 },
     "notifications": true,

@@ -6,7 +6,7 @@ jobs:
   build:
     name: m0-android
     runs-on: ${{ vars.M0_RUNNER == 'ubuntu-latest' && 'ubuntu-latest' || 'yadori-m0' }}
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:
@@ -17,9 +17,12 @@ jobs:
           distribution: temurin
           java-version: '21'
       - if: runner.environment == 'github-hosted'
-        uses: android-actions/setup-android@v3
-      - if: runner.environment == 'github-hosted'
-        run: sdkmanager 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;30.0.16248370'
+        name: Install Android SDK 37 and NDK
+        run: |
+          SDKMANAGER="$(find "$ANDROID_HOME/cmdline-tools" -maxdepth 3 -name sdkmanager -type f | sort -V | tail -n 1)"
+          test -n "$SDKMANAGER"
+          yes | "$SDKMANAGER" --licenses >/dev/null || true
+          "$SDKMANAGER" 'platforms;android-37.0' 'build-tools;37.0.0' 'ndk;30.0.16248370'
       - run: rustup show
       - if: runner.environment == 'github-hosted'
         run: cargo install cargo-ndk --version 4.1.2 --locked

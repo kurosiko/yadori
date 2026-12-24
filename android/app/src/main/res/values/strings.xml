@@ -11,6 +11,7 @@
     <string name="status_running">Running</string>
     <string name="status_stopped">Stopped</string>
     <string name="status_tunnel">Tunnel: %1$s</string>
+    <string name="status_relay_url">Relay: %1$s</string>
     <string name="status_mode">Engine: %1$s</string>
     <string name="status_plugins_tools">%1$d plugins · %2$d tools</string>
     <string name="status_fgs_usage">Daily foreground runtime: %1$s / 6h</string>
@@ -34,6 +35,9 @@
     <string name="action_ask">Ask</string>
     <string name="action_allow_once">Allow once</string>
     <string name="action_allow_hour">Allow 1h</string>
+    <string name="action_allow_always_client">Always allow (client)</string>
+    <string name="action_allow_all_write">Allow all without asking</string>
+    <string name="action_reset_all_write">Reset all to ask</string>
     <string name="action_close">Close</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_save">Save</string>
@@ -48,6 +52,8 @@
     <string name="action_uninstall">Uninstall</string>
     <string name="action_change_policy">Change policy</string>
     <string name="action_resend_catalog">Resend catalog</string>
+    <string name="action_relay_settings">Relay settings</string>
+    <string name="action_reset_default">Reset to default</string>
     <string name="action_dev_menu">Developer menu</string>
     <string name="action_simulate_wake">Simulate wake</string>
     <string name="action_dump_status">Dump core status</string>
@@ -77,7 +83,7 @@
     <string name="no_policy_overrides">No custom policy overrides configured.</string>
     <string name="no_audit_logs">No audit entries match the current filters.</string>
     <string name="no_debug_logs">No debug log entries recorded yet.</string>
-    <string name="no_relay_url">Configure a relay URL in Developer menu or Settings to generate endpoint URLs.</string>
+    <string name="no_relay_url">Configure a relay URL in Relay settings to generate endpoint URLs.</string>
     <string name="catalog_refresh_notice">Catalog updated. Refresh the connection in your AI client if tools are cached.</string>
 
     <string name="consent_title">Authorize AI client</string>
@@ -102,6 +108,10 @@
     <string name="notif_approval_body">Client %1$s requested tool execution</string>
 
     <string name="dev_menu_title">Developer menu</string>
+    <string name="relay_settings_title">Relay settings</string>
+    <string name="relay_url_label">Relay URL</string>
+    <string name="relay_url_default_hint">Default: %1$s</string>
+    <string name="relay_url_invalid">Enter an https:// URL (or http://localhost / 127.0.0.1 for local dev) without query parameters or credentials.</string>
     <string name="dev_relay_url_label">Relay URL override</string>
     <string name="dev_pulley_label">Use Pulley interpreter (restart to apply)</string>
     <string name="dev_record_frames_label">Record tunnel frames (redacted bodies)</string>
@@ -167,6 +177,13 @@
     <string name="policy_summary_title">Security invariants</string>
     <string name="policy_summary_body">Deny always overrides allow across client, profile, and global rules. Write tools default to ask and cannot auto-allow from a manifest alone.</string>
     <string name="policy_current_line">Default: %1$s · Effective: %2$s</string>
+    <string name="policy_extra_override_line">Override (%1$s): %2$s</string>
+    <string name="policy_write_bulk_title">Write / submit tools</string>
+    <string name="policy_write_bulk_status">%1$d / %2$d allowed without prompt (default: ask; deny always wins)</string>
+    <string name="policy_write_bulk_confirm_title">Allow all write tools without asking?</string>
+    <string name="policy_write_bulk_confirm_body">The following write tools will run without per-call approval prompts:\n%1$s\n\nYou can revert to ask at any time. Explicit deny rules always take precedence.</string>
+    <string name="tool_filter_all">All (%1$d)</string>
+    <string name="tool_filter_write">Write / submit (%1$d)</string>
     <string name="policy_remaining">Expires in %1$s</string>
     <string name="approval_card_title">%1$s.%2$s</string>
     <string name="approval_card_body">Client: %1$s · Profile: %2$s · Timeout: %3$ds</string>

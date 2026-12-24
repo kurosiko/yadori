@@ -62,6 +62,8 @@ fun MainScreen(
     val pendingApprovals by container.platformBridge.pendingApprovals.collectAsState()
     var selectedTab by remember { mutableIntStateOf(0) }
     var showDevMenu by remember { mutableStateOf(false) }
+    var showRelaySettings by remember { mutableStateOf(false) }
+    var relayUrlState by remember { mutableStateOf(container.preferences.relayUrl) }
     var permanentMode by remember { mutableStateOf(container.preferences.permanentMode) }
     var permanentChargingOnly by remember { mutableStateOf(container.preferences.permanentChargingOnly) }
 
@@ -223,7 +225,7 @@ fun MainScreen(
                     onConnect = {
                         val relayUrl = container.preferences.relayUrl
                         if (relayUrl.isBlank()) {
-                            showDevMenu = true
+                            showRelaySettings = true
                         } else {
                             context.startForegroundService(
                                 Intent(context, TunnelService::class.java)
@@ -244,6 +246,9 @@ fun MainScreen(
                     onAddConnection = { selectedTab = 2 },
                     onOpenDevMenu = { showDevMenu = true },
                     onResolveApproval = { id, decision -> viewModel.resolveApproval(id, decision) },
+                    onApproveAlways = { req -> viewModel.approveAlways(req) },
+                    relayUrl = relayUrlState,
+                    onOpenRelaySettings = { showRelaySettings = true },
                 )
 
                 1 -> PluginsScreen(
@@ -256,6 +261,7 @@ fun MainScreen(
                     onSaveConfig = { id, json -> viewModel.savePluginConfig(id, json) },
                     onSaveSecret = { id, key, value -> viewModel.savePluginSecret(id, key, value) },
                     onDismissCatalogNotice = { viewModel.dismissCatalogRefreshNotice() },
+                    onSetWriteToolsPolicy = { pluginId, allow -> viewModel.setWriteToolsPolicy(pluginId, allow) },
                 )
 
                 2 -> ConnectionsScreen(
@@ -293,6 +299,7 @@ fun MainScreen(
                     state = state,
                     onResolveApproval = { id, decision -> viewModel.resolveApproval(id, decision) },
                     onResetToolPolicy = { s, p, t -> viewModel.resetToolPolicy(s, p, t) },
+                    onApproveAlways = { req -> viewModel.approveAlways(req) },
                 )
 
                 4 -> LogsScreen(
@@ -317,6 +324,22 @@ fun MainScreen(
         )
     }
 
+    if (showRelaySettings) {
+        RelaySettingsDialog(
+            initialRelayUrl = relayUrlState,
+            onDismiss = { showRelaySettings = false },
+            onSave = { normalizedUrl ->
+                if (normalizedUrl == BuildConfig.DEFAULT_RELAY_URL) {
+                    container.preferences.resetRelayUrlToDefault()
+                } else {
+                    container.preferences.relayUrl = normalizedUrl
+                }
+                relayUrlState = container.preferences.relayUrl
+                viewModel.refresh()
+            },
+        )
+    }
+
     if (showDevMenu) {
         DeveloperMenuDialog(
             initialRelayUrl = container.preferences.relayUrl,
@@ -325,6 +348,7 @@ fun MainScreen(
             onDismiss = { showDevMenu = false },
             onSave = { relayUrl, usePulley, recordFrames ->
                 container.preferences.relayUrl = relayUrl
+                relayUrlState = container.preferences.relayUrl
                 container.preferences.usePulley = usePulley
                 container.preferences.recordFrames = recordFrames
                 if (BuildConfig.DEBUG && recordFrames) {

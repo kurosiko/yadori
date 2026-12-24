@@ -4,7 +4,7 @@
 
 | クライアント | 接続 | 内蔵 OAuth | tools/list | tools/call | isError の表示 | list_changed | 30 秒遅延 | 確認日 |
 |---|---|---|---|---|---|---|---|---|
-| ChatGPT 開発者モード | 未確認（`D-M0-S3-1` / `D-M2-STAGING-1`） | — | — | — | — | — | — | — |
+| ChatGPT 開発者モード | 一部確認（`yadori-relay-staging`＋Pixel 6 Pro 成功。S3 遅延・全体は `D-M0-S3-1`） | CIMD＋`private_key_jwt` 成功 | 成功（24 ツール認識） | 成功（`hello__greet`、`modile` 実呼び出し・`ask` 承認） | 未確認（`D-M0-S3-1`） | 未確認 | 未確認（`D-M0-S3-1`） | 2026-12-24 |
 | Claude Web / Desktop | 未確認（`D-M0-S3-1` / `D-M2-STAGING-1`） | — | — | — | — | — | — | — |
 | Claude Code 2.1.355 | 両 URL 成功 | CIMD 許可成功 | 成功 | 成功 | tool_result の is_error を確認 | 未確認 | 成功 | 2026-12-23 |
 | Gemini CLI | 未確認 | — | — | — | — | — | — | — |

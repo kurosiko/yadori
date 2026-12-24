@@ -164,6 +164,15 @@ private class M4FakeCoreClient : YadoriCoreClient {
             is FfiPolicyScope.Client -> "client:${scope.id}"
         }
         policies.removeAll { it.scope == scopeKey && it.pluginId == pluginId && it.tool == tool }
+        if (scopeKey == "global") {
+            details[pluginId]?.let { d ->
+                details[pluginId] = d.copy(
+                    tools = d.tools.map { t ->
+                        if (t.name == tool) t.copy(globalPolicy = null, globalUntilTs = null) else t
+                    },
+                )
+            }
+        }
     }
     override fun listToolPolicies() = policies.toList()
     override fun setPluginConfig(id: String, configJson: String) {
@@ -299,5 +308,138 @@ class M4WorkflowTest {
         assertFalse(vm.state.value.plugins.first { it.id == "echo_http" }.enabled)
         vm.uninstallPlugin("echo_http")
         assertTrue(vm.state.value.plugins.isEmpty())
+    }
+
+    @Test
+    fun writeToolBulkAllowAndResetClearsTemporaryAskButKeepsDeny() = runTest {
+        val fake = M4FakeCoreClient()
+        fake.plugins.add(FfiPluginInfo("modile", "0.2.0", "Modile", true, "pub_m", "sha_m", 3u))
+        fake.details["modile"] = FfiPluginDetail(
+            id = "modile",
+            version = "0.2.0",
+            name = "Modile",
+            description = "Moodle",
+            enabled = true,
+            publisherKey = "pub_m",
+            wasmSha256 = "sha_m",
+            configSchemaJson = null,
+            configJson = "{}",
+            declaredNetworkHosts = listOf("moodle.example.edu"),
+            approvedNetwork = true,
+            requestsStorage = false,
+            approvedStorage = false,
+            requestsNotifications = false,
+            approvedNotifications = false,
+            secrets = emptyList(),
+            tools = listOf(
+                FfiPluginToolInfo("list_courses", "List courses", null, true, false, true, true, "allow", "allow", null, null),
+                FfiPluginToolInfo("save_assignment_draft", "Save draft", null, false, false, false, true, "ask", "ask", null, null),
+                FfiPluginToolInfo("submit_assignment", "Submit", null, false, true, false, true, "ask", "ask", null, null),
+            ),
+        )
+        fake.policies.add(
+            FfiToolPolicyInfo("client:chatgpt", "modile", "save_assignment_draft", "allow_until_ask", 100L),
+        )
+        fake.policies.add(
+            FfiToolPolicyInfo("client:other", "modile", "submit_assignment", "deny", null),
+        )
+        val bridge = PlatformBridge(
+            crypto = object : KeystoreCrypto {
+                override fun devicePublicKeySec1() = ByteArray(65)
+                override fun sign(data: ByteArray) = data
+                override fun seal(plaintext: ByteArray) = plaintext
+                override fun open(sealed: ByteArray) = sealed
+            },
+            notifications = object : NotificationSink {
+                override fun showPluginNotification(notification: FfiNotification) {}
+                override fun showApprovalNotification(req: FfiApprovalRequest) {}
+                override fun cancelApprovalNotification(approvalId: String) {}
+                override fun showConsentNotification(req: FfiConsentRequest) {}
+            },
+        )
+        val vm = YadoriViewModel(fake, bridge, FgsQuotaTracker(InMemoryQuotaStore()))
+        vm.refresh()
+
+        vm.setWriteToolsPolicy("modile", allowWithoutAsk = true)
+        val toolsAfterAllow = vm.state.value.pluginDetails["modile"]!!.tools.associateBy { it.name }
+        assertNull(toolsAfterAllow["list_courses"]!!.globalPolicy)
+        assertEquals("allow", toolsAfterAllow["save_assignment_draft"]!!.globalPolicy)
+        assertEquals("allow", toolsAfterAllow["submit_assignment"]!!.globalPolicy)
+        assertFalse(fake.policies.any { it.scope == "client:chatgpt" && it.policy == "allow_until_ask" })
+        assertTrue(fake.policies.any { it.scope == "client:other" && it.tool == "submit_assignment" && it.policy == "deny" })
+
+        vm.setWriteToolsPolicy("modile", allowWithoutAsk = false)
+        val toolsAfterReset = vm.state.value.pluginDetails["modile"]!!.tools.associateBy { it.name }
+        assertNull(toolsAfterReset["save_assignment_draft"]!!.globalPolicy)
+        assertNull(toolsAfterReset["submit_assignment"]!!.globalPolicy)
+        assertTrue(fake.policies.any { it.scope == "client:other" && it.tool == "submit_assignment" && it.policy == "deny" })
+    }
+
+    @Test
+    fun globalAllowClearsStaleClientAllowUntilAskOnly() = runTest {
+        val fake = M4FakeCoreClient()
+        fake.policies.add(FfiToolPolicyInfo("client:c1", "modile", "submit_assignment", "allow_until_ask", 100L))
+        fake.policies.add(FfiToolPolicyInfo("client:c2", "modile", "submit_assignment", "ask", null))
+        fake.policies.add(FfiToolPolicyInfo("client:c3", "modile", "submit_assignment", "deny", null))
+        val bridge = PlatformBridge(
+            crypto = object : KeystoreCrypto {
+                override fun devicePublicKeySec1() = ByteArray(65)
+                override fun sign(data: ByteArray) = data
+                override fun seal(plaintext: ByteArray) = plaintext
+                override fun open(sealed: ByteArray) = sealed
+            },
+            notifications = object : NotificationSink {
+                override fun showPluginNotification(notification: FfiNotification) {}
+                override fun showApprovalNotification(req: FfiApprovalRequest) {}
+                override fun cancelApprovalNotification(approvalId: String) {}
+                override fun showConsentNotification(req: FfiConsentRequest) {}
+            },
+        )
+        val vm = YadoriViewModel(fake, bridge, FgsQuotaTracker(InMemoryQuotaStore()))
+        vm.setToolPolicy(FfiPolicyScope.Global, "modile", "submit_assignment", FfiPolicyRule.Allow)
+
+        assertFalse(fake.policies.any { it.scope == "client:c1" })
+        assertTrue(fake.policies.any { it.scope == "client:c2" && it.policy == "ask" })
+        assertTrue(fake.policies.any { it.scope == "client:c3" && it.policy == "deny" })
+        assertTrue(fake.policies.any { it.scope == "global" && it.policy == "allow" })
+    }
+
+    @Test
+    fun approveAlwaysSetsClientAllowAndResolvesOnce() = runTest {
+        val fake = M4FakeCoreClient()
+        val cancelled = mutableListOf<String>()
+        val bridge = PlatformBridge(
+            crypto = object : KeystoreCrypto {
+                override fun devicePublicKeySec1() = ByteArray(65)
+                override fun sign(data: ByteArray) = data
+                override fun seal(plaintext: ByteArray) = plaintext
+                override fun open(sealed: ByteArray) = sealed
+            },
+            notifications = object : NotificationSink {
+                override fun showPluginNotification(notification: FfiNotification) {}
+                override fun showApprovalNotification(req: FfiApprovalRequest) {}
+                override fun cancelApprovalNotification(approvalId: String) { cancelled.add(approvalId) }
+                override fun showConsentNotification(req: FfiConsentRequest) {}
+            },
+        )
+        val vm = YadoriViewModel(fake, bridge, FgsQuotaTracker(InMemoryQuotaStore()))
+        val req = FfiApprovalRequest("apr-2", "req-10", "https://chatgpt.com/oauth/client.json", "default", "modile", "submit_assignment", "WriteRequiresAsk", 45u)
+        bridge.requestApproval(req)
+        vm.refresh()
+        assertEquals(1, vm.state.value.pendingApprovals.size)
+
+        vm.approveAlways(req)
+
+        assertTrue(
+            fake.policies.any {
+                it.scope == "client:https://chatgpt.com/oauth/client.json" &&
+                    it.pluginId == "modile" &&
+                    it.tool == "submit_assignment" &&
+                    it.policy == "allow"
+            },
+        )
+        assertEquals(listOf("apr-2" to FfiApprovalDecision.ALLOW_ONCE), fake.resolvedApprovals)
+        assertTrue(vm.state.value.pendingApprovals.isEmpty())
+        assertTrue(cancelled.contains("apr-2"))
     }
 }

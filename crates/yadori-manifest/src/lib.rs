@@ -75,7 +75,7 @@ mod tests {
             },
             "permissions": {
                 "network": [
-                    { "host": "moodle51.u-toyama.ac.jp", "schemes": ["https"], "ports": [443] }
+                    { "host": "moodle.example.edu", "schemes": ["https"], "ports": [443] }
                 ],
                 "storage": { "kind": "private", "quota_mb": 10 },
                 "notifications": true
@@ -114,9 +114,9 @@ mod tests {
         let (m, warnings) = Manifest::parse_and_validate(&modile_manifest_json()).unwrap();
         assert!(warnings.is_empty());
         assert_eq!(m.id, "modile");
-        assert!(m.network_allows("https", "moodle51.u-toyama.ac.jp", 443));
-        assert!(!m.network_allows("http", "moodle51.u-toyama.ac.jp", 443));
-        assert!(!m.network_allows("https", "moodle51.u-toyama.ac.jp", 80));
+        assert!(m.network_allows("https", "moodle.example.edu", 443));
+        assert!(!m.network_allows("http", "moodle.example.edu", 443));
+        assert!(!m.network_allows("https", "moodle.example.edu", 80));
         assert!(!m.network_allows("https", "evil.example", 443));
         assert_eq!(
             m.effective_default_policy("list_assignments"),

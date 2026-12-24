@@ -11,6 +11,7 @@
     <string name="status_running">稼働中</string>
     <string name="status_stopped">停止中</string>
     <string name="status_tunnel">トンネル: %1$s</string>
+    <string name="status_relay_url">リレー: %1$s</string>
     <string name="status_mode">実行エンジン: %1$s</string>
     <string name="status_plugins_tools">プラグイン %1$d 個 · ツール %2$d 個</string>
     <string name="status_fgs_usage">本日のフォアグラウンド累計: %1$s / 6時間</string>
@@ -34,6 +35,9 @@
     <string name="action_ask">毎回確認 (ask)</string>
     <string name="action_allow_once">今回だけ許可</string>
     <string name="action_allow_hour">1時間許可</string>
+    <string name="action_allow_always_client">このクライアントに常に許可</string>
+    <string name="action_allow_all_write">すべて確認なしで許可</string>
+    <string name="action_reset_all_write">すべて毎回確認に戻す</string>
     <string name="action_close">閉じる</string>
     <string name="action_cancel">キャンセル</string>
     <string name="action_save">保存</string>
@@ -48,6 +52,8 @@
     <string name="action_uninstall">アンインストール</string>
     <string name="action_change_policy">ポリシー変更</string>
     <string name="action_resend_catalog">カタログ再送</string>
+    <string name="action_relay_settings">リレー設定</string>
+    <string name="action_reset_default">既定に戻す</string>
     <string name="action_dev_menu">開発者メニュー</string>
     <string name="action_simulate_wake">Wake 疑似発火</string>
     <string name="action_dump_status">コア状態を表示</string>
@@ -77,7 +83,7 @@
     <string name="no_policy_overrides">カスタムのポリシー上書きはありません。</string>
     <string name="no_audit_logs">条件に一致する監査ログはありません。</string>
     <string name="no_debug_logs">デバッグログはまだありません。</string>
-    <string name="no_relay_url">接続 URL を生成するには、開発者メニューまたは設定でリレー URL を指定してください。</string>
+    <string name="no_relay_url">接続 URL を生成するには、リレー設定でリレー URL を指定してください。</string>
     <string name="catalog_refresh_notice">カタログを更新しました。AI 側でツールがキャッシュされている場合は、接続を更新してください。</string>
 
     <string name="consent_title">AI クライアントの接続確認</string>
@@ -102,6 +108,10 @@
     <string name="notif_approval_body">クライアント %1$s がツール実行を要求しています</string>
 
     <string name="dev_menu_title">開発者メニュー</string>
+    <string name="relay_settings_title">リレー設定</string>
+    <string name="relay_url_label">リレー URL</string>
+    <string name="relay_url_default_hint">既定値: %1$s</string>
+    <string name="relay_url_invalid">https:// の URL（ローカル検証のみ http://localhost または 127.0.0.1）をクエリ・認証情報なしで入力してください。</string>
     <string name="dev_relay_url_label">リレー URL の上書き</string>
     <string name="dev_pulley_label">Pulley インタプリタを使用（再起動後に反映）</string>
     <string name="dev_record_frames_label">フレームを記録（本文はハッシュ化）</string>
@@ -167,6 +177,13 @@
     <string name="policy_summary_title">セキュリティの不変条件</string>
     <string name="policy_summary_body">クライアント・プロファイル・全体設定のすべてで拒否 (deny) が常に優先されます。書き込み系ツールの既定は ask です。</string>
     <string name="policy_current_line">既定: %1$s · 現在: %2$s</string>
+    <string name="policy_extra_override_line">上書き (%1$s): %2$s</string>
+    <string name="policy_write_bulk_title">書き込み・提出ツールの一括設定</string>
+    <string name="policy_write_bulk_status">%1$d / %2$d 件を確認なしで許可中（既定: ask・拒否が常に優先）</string>
+    <string name="policy_write_bulk_confirm_title">書き込みツールをすべて確認なしで許可しますか？</string>
+    <string name="policy_write_bulk_confirm_body">次の書き込み・提出ツールが毎回確認なしで実行できるようになります:\n%1$s\n\nいつでも毎回確認 (ask) に戻せます。明示的な拒否 (deny) ルールは引き続き優先されます。</string>
+    <string name="tool_filter_all">すべて (%1$d)</string>
+    <string name="tool_filter_write">書き込み・提出 (%1$d)</string>
     <string name="policy_remaining">残り %1$s</string>
     <string name="approval_card_title">%1$s.%2$s</string>
     <string name="approval_card_body">クライアント: %1$s · プロファイル: %2$s · タイムアウト: %3$d秒</string>

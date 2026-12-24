@@ -49,6 +49,7 @@ import uniffi.yadori_ffi.FfiPluginInfo
 import uniffi.yadori_ffi.FfiPluginToolInfo
 import uniffi.yadori_ffi.FfiPolicyRule
 import uniffi.yadori_ffi.FfiPolicyScope
+import uniffi.yadori_ffi.FfiToolPolicyInfo
 
 @Composable
 fun PluginsScreen(
@@ -61,6 +62,7 @@ fun PluginsScreen(
     onSaveConfig: (id: String, configJson: String) -> Boolean,
     onSaveSecret: (id: String, key: String, value: String) -> Boolean,
     onDismissCatalogNotice: () -> Unit,
+    onSetWriteToolsPolicy: (pluginId: String, allowWithoutAsk: Boolean) -> Unit = { _, _ -> },
 ) {
     var selectedPluginId by remember { mutableStateOf<String?>(null) }
     val selectedDetail = selectedPluginId?.let { state.pluginDetails[it] }
@@ -84,6 +86,8 @@ fun PluginsScreen(
             },
             onSaveConfig = { json -> onSaveConfig(selectedDetail.id, json) },
             onSaveSecret = { key, value -> onSaveSecret(selectedDetail.id, key, value) },
+            toolPolicies = state.toolPolicies,
+            onSetWriteToolsPolicy = { allow -> onSetWriteToolsPolicy(selectedDetail.id, allow) },
         )
         return
     }
@@ -208,9 +212,24 @@ fun PluginDetailScreen(
     onSetToolPolicy: (tool: String, rule: FfiPolicyRule?) -> Unit,
     onSaveConfig: (configJson: String) -> Boolean,
     onSaveSecret: (key: String, value: String) -> Boolean,
+    toolPolicies: List<FfiToolPolicyInfo> = emptyList(),
+    onSetWriteToolsPolicy: (allowWithoutAsk: Boolean) -> Unit = {},
 ) {
     var editingTool by remember { mutableStateOf<FfiPluginToolInfo?>(null) }
     var showUninstallConfirm by remember { mutableStateOf(false) }
+    var showBulkAllowConfirm by remember { mutableStateOf(false) }
+    var showWriteOnly by remember(detail.id) { mutableStateOf(false) }
+    val writeTools = remember(detail.tools) { detail.tools.filter { !it.readOnlyHint } }
+    val displayedTools = if (showWriteOnly) writeTools else detail.tools
+    val allowedWriteCount = writeTools.count { it.globalPolicy == "allow" }
+    val hasAnyWriteOverride = writeTools.any { tool ->
+        tool.globalPolicy != null || toolPolicies.any {
+            it.scope.startsWith("client:") &&
+                it.pluginId == detail.id &&
+                it.tool == tool.name &&
+                it.policy == "allow_until_ask"
+        }
+    }
 
     LazyColumn(
         modifier = Modifier
@@ -335,8 +354,74 @@ fun PluginDetailScreen(
                 style = MaterialTheme.typography.titleMedium,
             )
         }
-        items(detail.tools, key = { it.name }) { tool ->
+        if (writeTools.isNotEmpty()) {
+            item {
+                Card(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("write_tools_bulk_card"),
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Text(
+                            stringResource(R.string.policy_write_bulk_title),
+                            style = MaterialTheme.typography.titleSmall,
+                        )
+                        Text(
+                            stringResource(
+                                R.string.policy_write_bulk_status,
+                                allowedWriteCount,
+                                writeTools.size,
+                            ),
+                            style = MaterialTheme.typography.bodySmall,
+                        )
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp),
+                        ) {
+                            OutlinedButton(
+                                onClick = { showBulkAllowConfirm = true },
+                                modifier = Modifier.testTag("bulk_allow_write_tools_button"),
+                            ) {
+                                Text(stringResource(R.string.action_allow_all_write))
+                            }
+                            OutlinedButton(
+                                onClick = { onSetWriteToolsPolicy(false) },
+                                enabled = hasAnyWriteOverride,
+                                modifier = Modifier.testTag("bulk_reset_write_tools_button"),
+                            ) {
+                                Text(stringResource(R.string.action_reset_all_write))
+                            }
+                        }
+                    }
+                }
+            }
+        }
+        if (writeTools.isNotEmpty() && writeTools.size < detail.tools.size) {
+            item {
+                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    FilterChip(
+                        selected = !showWriteOnly,
+                        onClick = { showWriteOnly = false },
+                        label = { Text(stringResource(R.string.tool_filter_all, detail.tools.size)) },
+                        modifier = Modifier.testTag("tool_filter_all"),
+                    )
+                    FilterChip(
+                        selected = showWriteOnly,
+                        onClick = { showWriteOnly = true },
+                        label = { Text(stringResource(R.string.tool_filter_write, writeTools.size)) },
+                        modifier = Modifier.testTag("tool_filter_write"),
+                    )
+                }
+            }
+        }
+        items(displayedTools, key = { it.name }) { tool ->
             val currentLabel = tool.globalPolicy ?: tool.effectiveDefaultPolicy
+            val extraOverrides = toolPolicies.filter {
+                it.pluginId == detail.id && it.tool == tool.name && it.scope != "global"
+            }
             Card(modifier = Modifier.fillMaxWidth()) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -390,6 +475,20 @@ fun PluginDetailScreen(
                             color = MaterialTheme.colorScheme.primary,
                         )
                     }
+                    extraOverrides.forEach { ov ->
+                        val ovText = ov.untilTs?.let { untilTs ->
+                            "${ov.policy} (${YadoriViewModel.formatRemainingSeconds(untilTs)})"
+                        } ?: ov.policy
+                        Text(
+                            stringResource(R.string.policy_extra_override_line, ov.scope, ovText),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = if (ov.policy == "deny" || ov.policy == "allow_until_deny") {
+                                MaterialTheme.colorScheme.error
+                            } else {
+                                MaterialTheme.colorScheme.primary
+                            },
+                        )
+                    }
                     OutlinedButton(
                         onClick = { editingTool = tool },
                         modifier = Modifier.testTag("change_policy_${tool.name}"),
@@ -435,6 +534,38 @@ fun PluginDetailScreen(
             initialRule = initial,
             onDismiss = { editingTool = null },
             onSave = { rule -> onSetToolPolicy(tool.name, rule) },
+        )
+    }
+
+    if (showBulkAllowConfirm) {
+        AlertDialog(
+            onDismissRequest = { showBulkAllowConfirm = false },
+            modifier = Modifier.testTag("bulk_allow_write_confirm_dialog"),
+            title = { Text(stringResource(R.string.policy_write_bulk_confirm_title)) },
+            text = {
+                Text(
+                    stringResource(
+                        R.string.policy_write_bulk_confirm_body,
+                        writeTools.joinToString(", ") { it.name },
+                    ),
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showBulkAllowConfirm = false
+                        onSetWriteToolsPolicy(true)
+                    },
+                    modifier = Modifier.testTag("bulk_allow_write_confirm_button"),
+                ) {
+                    Text(stringResource(R.string.action_allow_all_write))
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showBulkAllowConfirm = false }) {
+                    Text(stringResource(R.string.action_cancel))
+                }
+            },
         )
     }
 

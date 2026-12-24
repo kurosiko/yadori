@@ -107,10 +107,20 @@ class NotificationHelper(private val context: Context) : NotificationSink {
             return Notification.Action.Builder(null, context.getString(labelRes), pi).build()
         }
 
+        val openMainPi = PendingIntent.getActivity(
+            context,
+            req.id.hashCode() shl 2,
+            Intent(context, MainActivity::class.java).apply {
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP
+            },
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT,
+        )
+
         val built = Notification.Builder(context, CHANNEL_APPROVALS)
             .setSmallIcon(android.R.drawable.ic_dialog_alert)
             .setContentTitle(context.getString(R.string.notif_approval_title, req.pluginId, req.tool))
             .setContentText(context.getString(R.string.notif_approval_body, req.clientId))
+            .setContentIntent(openMainPi)
             .addAction(action(1, R.string.action_allow_once, ApprovalReceiver.ACTION_ALLOW_ONCE))
             .addAction(action(2, R.string.action_allow_hour, ApprovalReceiver.ACTION_ALLOW_HOUR))
             .addAction(action(3, R.string.action_deny, ApprovalReceiver.ACTION_DENY))
