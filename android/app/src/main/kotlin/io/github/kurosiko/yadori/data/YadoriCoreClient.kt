@@ -1,6 +1,7 @@
 package io.github.kurosiko.yadori.data
 
 import android.content.Context
+import io.github.kurosiko.yadori.BuildConfig
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import uniffi.yadori_ffi.FfiApprovalDecision
@@ -103,8 +104,17 @@ class AppPreferences(context: Context) {
     private val prefs = context.getSharedPreferences("yadori_prefs", Context.MODE_PRIVATE)
 
     var relayUrl: String
-        get() = prefs.getString(KEY_RELAY_URL, "").orEmpty()
-        set(value) { prefs.edit().putString(KEY_RELAY_URL, value.trim()).apply() }
+        get() = prefs.getString(KEY_RELAY_URL, null) ?: BuildConfig.DEFAULT_RELAY_URL
+        set(value) {
+            prefs.edit().putString(KEY_RELAY_URL, normalizeRelayUrl(value)).apply()
+        }
+
+    val hasCustomRelayUrl: Boolean
+        get() = prefs.contains(KEY_RELAY_URL)
+
+    fun resetRelayUrlToDefault() {
+        prefs.edit().remove(KEY_RELAY_URL).apply()
+    }
 
     var usePulley: Boolean
         get() = prefs.getBoolean(KEY_USE_PULLEY, false)
@@ -148,5 +158,23 @@ class AppPreferences(context: Context) {
         private const val KEY_PERMANENT_MODE = "permanent_mode"
         private const val KEY_PERMANENT_CHARGING_ONLY = "permanent_charging_only"
         private const val KEY_PERMANENT_TIMED_OUT_DAY = "permanent_timed_out_day"
+
+        fun normalizeRelayUrl(raw: String): String = raw.trim().trimEnd('/')
+
+        fun isValidRelayUrl(raw: String): Boolean {
+            val normalized = normalizeRelayUrl(raw)
+            if (normalized.isEmpty() || normalized.any { it.isWhitespace() }) return false
+            val uri = runCatching { java.net.URI(normalized) }.getOrNull() ?: return false
+            val scheme = uri.scheme?.lowercase() ?: return false
+            val host = uri.host?.lowercase() ?: return false
+            if (host.isEmpty() || uri.rawUserInfo != null || uri.rawQuery != null || uri.rawFragment != null) {
+                return false
+            }
+            return when (scheme) {
+                "https" -> true
+                "http" -> host == "127.0.0.1" || host == "localhost" || host == "::1" || host == "[::1]"
+                else -> false
+            }
+        }
     }
 }

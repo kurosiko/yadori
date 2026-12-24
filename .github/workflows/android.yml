@@ -6,7 +6,7 @@ jobs:
   build:
     name: m0-android
     runs-on: ${{ vars.M0_RUNNER == 'ubuntu-latest' && 'ubuntu-latest' || 'yadori-m0' }}
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v4
         with:

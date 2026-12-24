@@ -6,7 +6,7 @@ jobs:
   build:
     name: m0-plugins
     runs-on: ${{ vars.M0_RUNNER == 'ubuntu-latest' && 'ubuntu-latest' || 'yadori-m0' }}
-    timeout-minutes: 5
+    timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
         with:

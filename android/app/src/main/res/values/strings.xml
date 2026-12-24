@@ -11,6 +11,7 @@
     <string name="status_running">Running</string>
     <string name="status_stopped">Stopped</string>
     <string name="status_tunnel">Tunnel: %1$s</string>
+    <string name="status_relay_url">Relay: %1$s</string>
     <string name="status_mode">Engine: %1$s</string>
     <string name="status_plugins_tools">%1$d plugins · %2$d tools</string>
     <string name="status_fgs_usage">Daily foreground runtime: %1$s / 6h</string>
@@ -51,6 +52,8 @@
     <string name="action_uninstall">Uninstall</string>
     <string name="action_change_policy">Change policy</string>
     <string name="action_resend_catalog">Resend catalog</string>
+    <string name="action_relay_settings">Relay settings</string>
+    <string name="action_reset_default">Reset to default</string>
     <string name="action_dev_menu">Developer menu</string>
     <string name="action_simulate_wake">Simulate wake</string>
     <string name="action_dump_status">Dump core status</string>
@@ -80,7 +83,7 @@
     <string name="no_policy_overrides">No custom policy overrides configured.</string>
     <string name="no_audit_logs">No audit entries match the current filters.</string>
     <string name="no_debug_logs">No debug log entries recorded yet.</string>
-    <string name="no_relay_url">Configure a relay URL in Developer menu or Settings to generate endpoint URLs.</string>
+    <string name="no_relay_url">Configure a relay URL in Relay settings to generate endpoint URLs.</string>
     <string name="catalog_refresh_notice">Catalog updated. Refresh the connection in your AI client if tools are cached.</string>
 
     <string name="consent_title">Authorize AI client</string>
@@ -105,6 +108,10 @@
     <string name="notif_approval_body">Client %1$s requested tool execution</string>
 
     <string name="dev_menu_title">Developer menu</string>
+    <string name="relay_settings_title">Relay settings</string>
+    <string name="relay_url_label">Relay URL</string>
+    <string name="relay_url_default_hint">Default: %1$s</string>
+    <string name="relay_url_invalid">Enter an https:// URL (or http://localhost / 127.0.0.1 for local dev) without query parameters or credentials.</string>
     <string name="dev_relay_url_label">Relay URL override</string>
     <string name="dev_pulley_label">Use Pulley interpreter (restart to apply)</string>
     <string name="dev_record_frames_label">Record tunnel frames (redacted bodies)</string>

@@ -8,10 +8,13 @@ import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollToNode
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import io.github.kurosiko.yadori.ui.ConnectionsScreen
 import io.github.kurosiko.yadori.ui.InstallPreviewDialog
 import io.github.kurosiko.yadori.ui.PendingApprovalCard
 import io.github.kurosiko.yadori.ui.PluginDetailScreen
+import io.github.kurosiko.yadori.ui.RelaySettingsDialog
 import io.github.kurosiko.yadori.ui.ToolPolicyDialog
 import io.github.kurosiko.yadori.ui.YadoriUiState
 import org.junit.Assert.assertEquals
@@ -200,5 +203,29 @@ class M4ComposeUiTest {
         }
         composeTestRule.onNodeWithTag("approval_allow_always_apr-9").performClick()
         assertTrue(alwaysApproved)
+    }
+
+    @Test
+    fun relaySettingsDialogValidatesResetsAndSavesNormalizedUrl() {
+        var saved: String? = null
+        composeTestRule.setContent {
+            MaterialTheme {
+                RelaySettingsDialog(
+                    initialRelayUrl = "https://staging.example.com",
+                    defaultRelayUrl = "https://yadori.kurosiko.com",
+                    onDismiss = {},
+                    onSave = { saved = it },
+                )
+            }
+        }
+        composeTestRule.onNodeWithTag("relay_url_input").performTextClearance()
+        composeTestRule.onNodeWithTag("relay_url_input").performTextInput("http://example.com")
+        composeTestRule.onNodeWithTag("relay_settings_save_button").assertIsNotEnabled()
+        composeTestRule.onNodeWithTag("relay_url_error").assertExists()
+
+        composeTestRule.onNodeWithTag("relay_reset_default_button").performClick()
+        composeTestRule.onNodeWithTag("relay_settings_save_button").assertIsEnabled()
+        composeTestRule.onNodeWithTag("relay_settings_save_button").performClick()
+        assertEquals("https://yadori.kurosiko.com", saved)
     }
 }

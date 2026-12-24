@@ -5,9 +5,9 @@ Yadori は、Android スマートフォンを自分専用のリモート MCP サ
 ## 1. 初期セットアップ
 
 1. GitHub Releases から `github` フレーバー APK をインストールします（初回起動時に動作確認用の `hello` プラグインが自動登録されます）。
-2. リレーサーバーを用意します（セルフホスト手順は [relay/README.md](../relay/README.md) を参照）。
-3. Yadori を起動し、設定（debug ビルドでは Home の開発者メニュー）からリレー URL を指定します。
-4. 「接続」ボタンを押してリレーへ端末登録・WebSocket 接続します。
+2. リレーサーバーの既定値は本番リレー（`https://yadori.kurosiko.com`）です。セルフホストする場合は **Home** → **リレー設定** から任意の `https://` URL に変更できます（構築手順は [relay/README.md](../relay/README.md) を参照）。
+3. Yadori を起動し、必要なら **リレー設定** で URL を確認したうえで「接続」ボタンを押してリレーへ端末登録・WebSocket 接続します。
+4. 既定の本番リレーに戻すときは **リレー設定** の **既定に戻す** をタップします。
 
 > [!IMPORTANT]
 > Android のアプリ設定で Yadori を**強制停止**すると、次にアプリを手動で開くまで FCM の Wake メッセージを受信できません。

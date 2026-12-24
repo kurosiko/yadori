@@ -22,6 +22,7 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -46,6 +47,8 @@ fun HomeScreen(
     onOpenDevMenu: () -> Unit,
     onResolveApproval: (approvalId: String, decision: FfiApprovalDecision) -> Unit = { _, _ -> },
     onApproveAlways: (FfiApprovalRequest) -> Unit = {},
+    relayUrl: String = BuildConfig.DEFAULT_RELAY_URL,
+    onOpenRelaySettings: () -> Unit = {},
 ) {
     LazyColumn(
         modifier = Modifier
@@ -68,6 +71,10 @@ fun HomeScreen(
                         style = MaterialTheme.typography.titleLarge,
                     )
                     Text(stringResource(R.string.status_tunnel, state.status.tunnelState))
+                    Text(
+                        stringResource(R.string.status_relay_url, relayUrl.ifBlank { "-" }),
+                        style = MaterialTheme.typography.bodySmall,
+                    )
                     Text(stringResource(R.string.status_mode, state.status.executionMode))
                     Text(
                         stringResource(
@@ -104,6 +111,12 @@ fun HomeScreen(
                         }
                         OutlinedButton(onClick = onAddConnection) {
                             Text(stringResource(R.string.action_add_connection))
+                        }
+                        OutlinedButton(
+                            onClick = onOpenRelaySettings,
+                            modifier = Modifier.testTag("relay_settings_button"),
+                        ) {
+                            Text(stringResource(R.string.action_relay_settings))
                         }
                     }
                     if (BuildConfig.DEBUG) {

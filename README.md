@@ -63,3 +63,7 @@ Android ビルド・検査（SDK ルートを `ANDROID_HOME`、NDK を `ANDROID_
 ```
 
 セルフホストリレーの構築手順は [relay/README.md](relay/README.md)、プラグイン開発・別リポジトリ構成は [docs/plugin-dev-guide.md](docs/plugin-dev-guide.md)、複数サイト対応 Modile プラグインは別リポジトリ `kurosiko/yadori-plugin-modile`（[ADR-0010](docs/adr/0010-external-plugin-repositories.md)）を参照。
+
+## ライセンス
+
+[Apache License 2.0](LICENSE)
