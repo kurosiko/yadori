@@ -30,6 +30,7 @@ import io.github.kurosiko.yadori.BuildConfig
 import io.github.kurosiko.yadori.R
 import io.github.kurosiko.yadori.core.FgsQuotaTracker
 import uniffi.yadori_ffi.FfiApprovalDecision
+import uniffi.yadori_ffi.FfiApprovalRequest
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -44,6 +45,7 @@ fun HomeScreen(
     onAddConnection: () -> Unit,
     onOpenDevMenu: () -> Unit,
     onResolveApproval: (approvalId: String, decision: FfiApprovalDecision) -> Unit = { _, _ -> },
+    onApproveAlways: (FfiApprovalRequest) -> Unit = {},
 ) {
     LazyColumn(
         modifier = Modifier
@@ -124,6 +126,7 @@ fun HomeScreen(
                 PendingApprovalCard(
                     req = req,
                     onResolve = { decision -> onResolveApproval(req.id, decision) },
+                    onApproveAlways = { onApproveAlways(req) },
                 )
             }
         }

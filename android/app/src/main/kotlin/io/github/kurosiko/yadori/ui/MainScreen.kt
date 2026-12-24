@@ -244,6 +244,7 @@ fun MainScreen(
                     onAddConnection = { selectedTab = 2 },
                     onOpenDevMenu = { showDevMenu = true },
                     onResolveApproval = { id, decision -> viewModel.resolveApproval(id, decision) },
+                    onApproveAlways = { req -> viewModel.approveAlways(req) },
                 )
 
                 1 -> PluginsScreen(
@@ -256,6 +257,7 @@ fun MainScreen(
                     onSaveConfig = { id, json -> viewModel.savePluginConfig(id, json) },
                     onSaveSecret = { id, key, value -> viewModel.savePluginSecret(id, key, value) },
                     onDismissCatalogNotice = { viewModel.dismissCatalogRefreshNotice() },
+                    onSetWriteToolsPolicy = { pluginId, allow -> viewModel.setWriteToolsPolicy(pluginId, allow) },
                 )
 
                 2 -> ConnectionsScreen(
@@ -293,6 +295,7 @@ fun MainScreen(
                     state = state,
                     onResolveApproval = { id, decision -> viewModel.resolveApproval(id, decision) },
                     onResetToolPolicy = { s, p, t -> viewModel.resetToolPolicy(s, p, t) },
+                    onApproveAlways = { req -> viewModel.approveAlways(req) },
                 )
 
                 4 -> LogsScreen(

@@ -17,10 +17,12 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import io.github.kurosiko.yadori.R
 import uniffi.yadori_ffi.FfiApprovalDecision
+import uniffi.yadori_ffi.FfiApprovalRequest
 import uniffi.yadori_ffi.FfiPolicyScope
 
 @OptIn(ExperimentalLayoutApi::class)
@@ -29,6 +31,7 @@ fun SecurityScreen(
     state: YadoriUiState,
     onResolveApproval: (approvalId: String, decision: FfiApprovalDecision) -> Unit,
     onResetToolPolicy: (scope: FfiPolicyScope, pluginId: String, tool: String) -> Unit,
+    onApproveAlways: ((FfiApprovalRequest) -> Unit)? = null,
 ) {
     val nowTs = System.currentTimeMillis() / 1000L
     val allowUntilRules = state.toolPolicies.filter { it.untilTs != null }
@@ -80,6 +83,7 @@ fun SecurityScreen(
                 PendingApprovalCard(
                     req = req,
                     onResolve = { decision -> onResolveApproval(req.id, decision) },
+                    onApproveAlways = onApproveAlways?.let { cb -> { cb(req) } },
                 )
             }
         }
@@ -239,8 +243,9 @@ fun SecurityScreen(
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
 fun PendingApprovalCard(
-    req: uniffi.yadori_ffi.FfiApprovalRequest,
+    req: FfiApprovalRequest,
     onResolve: (FfiApprovalDecision) -> Unit,
+    onApproveAlways: (() -> Unit)? = null,
 ) {
     Card(
         colors = CardDefaults.cardColors(
@@ -274,6 +279,14 @@ fun PendingApprovalCard(
                 }
                 OutlinedButton(onClick = { onResolve(FfiApprovalDecision.ALLOW_FOR_HOUR) }) {
                     Text(stringResource(R.string.action_allow_hour))
+                }
+                if (onApproveAlways != null) {
+                    OutlinedButton(
+                        onClick = onApproveAlways,
+                        modifier = Modifier.testTag("approval_allow_always_${req.id}"),
+                    ) {
+                        Text(stringResource(R.string.action_allow_always_client))
+                    }
                 }
                 OutlinedButton(onClick = { onResolve(FfiApprovalDecision.DENY) }) {
                     Text(stringResource(R.string.action_deny))

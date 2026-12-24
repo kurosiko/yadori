@@ -250,6 +250,9 @@ class YadoriViewModel(
     fun setToolPolicy(scope: FfiPolicyScope, pluginId: String, tool: String, rule: FfiPolicyRule) {
         runCatching {
             client.setToolPolicy(scope, pluginId, tool, rule)
+            if (scope is FfiPolicyScope.Global && rule is FfiPolicyRule.Allow) {
+                clearTemporaryAskOverridesForTool(pluginId, tool)
+            }
             debugLog?.append("policy", "I", "set policy plugin=$pluginId tool=$tool scope=${scopeLabel(scope)}")
             _state.value = _state.value.copy(
                 infoMessage = "Updated policy for $pluginId.$tool",
@@ -258,6 +261,63 @@ class YadoriViewModel(
             refresh()
         }.onFailure { err ->
             setError(err)
+        }
+    }
+
+    /**
+     * Bulk-sets all write tools (`!readOnlyHint`) for a plugin to either global `Allow`
+     * (without per-call approval) or resets them back to their manifest default (`ask`).
+     * Clears stale temporary `client:*` `allow_until_ask` rows while strictly preserving
+     * explicit `deny`, `allow_until_deny`, `ask`, and `profile:` rules.
+     */
+    fun setWriteToolsPolicy(pluginId: String, allowWithoutAsk: Boolean) {
+        runCatching {
+            val detail = client.getPluginDetail(pluginId)
+            val writeTools = detail.tools.filter { !it.readOnlyHint }
+            if (writeTools.isEmpty()) return@runCatching
+            for (tool in writeTools) {
+                if (allowWithoutAsk) {
+                    client.setToolPolicy(FfiPolicyScope.Global, pluginId, tool.name, FfiPolicyRule.Allow)
+                } else {
+                    client.deleteToolPolicy(FfiPolicyScope.Global, pluginId, tool.name)
+                }
+                clearTemporaryAskOverridesForTool(pluginId, tool.name)
+            }
+            val action = if (allowWithoutAsk) "allow" else "reset_to_ask"
+            debugLog?.append(
+                "policy",
+                "I",
+                "bulk write policy plugin=$pluginId action=$action count=${writeTools.size}",
+            )
+            _state.value = _state.value.copy(
+                infoMessage = if (allowWithoutAsk) {
+                    "Allowed ${writeTools.size} write tools for $pluginId"
+                } else {
+                    "Reset ${writeTools.size} write tools to ask for $pluginId"
+                },
+                catalogRefreshNotice = CATALOG_REFRESH_MESSAGE,
+            )
+            refresh()
+        }.onFailure { err ->
+            setError(err)
+        }
+    }
+
+    /**
+     * Removes only temporary `client:*` `allow_until_ask` overrides for a tool so an expired
+     * 1-hour approval cannot shadow an explicit global `Allow` or reset-to-default action.
+     * Never removes `deny`, `allow_until_deny`, explicit `ask`, or `profile:` rules.
+     */
+    private fun clearTemporaryAskOverridesForTool(pluginId: String, tool: String) {
+        val stale = client.listToolPolicies().filter { row ->
+            row.scope.startsWith("client:") &&
+                row.pluginId == pluginId &&
+                row.tool == tool &&
+                row.policy == "allow_until_ask"
+        }
+        for (row in stale) {
+            val clientId = row.scope.removePrefix("client:")
+            client.deleteToolPolicy(FfiPolicyScope.Client(clientId), pluginId, tool)
         }
     }
 
@@ -385,6 +445,34 @@ class YadoriViewModel(
         client.resolveApproval(approvalId, decision)
         bridge.clearPendingApproval(approvalId)
         refresh()
+    }
+
+    /**
+     * Persists a client-scoped `Allow` policy for the requested tool (respecting deny-wins layers)
+     * and immediately approves the waiting request once.
+     */
+    fun approveAlways(req: FfiApprovalRequest) {
+        runCatching {
+            client.setToolPolicy(
+                FfiPolicyScope.Client(req.clientId),
+                req.pluginId,
+                req.tool,
+                FfiPolicyRule.Allow,
+            )
+            client.resolveApproval(req.id, FfiApprovalDecision.ALLOW_ONCE)
+            bridge.clearPendingApproval(req.id)
+            debugLog?.append(
+                "policy",
+                "I",
+                "always allowed plugin=${req.pluginId} tool=${req.tool} client=${req.clientId}",
+            )
+            _state.value = _state.value.copy(
+                infoMessage = "Always allowed ${req.pluginId}.${req.tool} for client",
+            )
+            refresh()
+        }.onFailure { err ->
+            setError(err)
+        }
     }
 
     fun resolveConsent(consentId: String, approved: Boolean) {

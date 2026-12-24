@@ -34,6 +34,9 @@
     <string name="action_ask">Ask</string>
     <string name="action_allow_once">Allow once</string>
     <string name="action_allow_hour">Allow 1h</string>
+    <string name="action_allow_always_client">Always allow (client)</string>
+    <string name="action_allow_all_write">Allow all without asking</string>
+    <string name="action_reset_all_write">Reset all to ask</string>
     <string name="action_close">Close</string>
     <string name="action_cancel">Cancel</string>
     <string name="action_save">Save</string>
@@ -167,6 +170,13 @@
     <string name="policy_summary_title">Security invariants</string>
     <string name="policy_summary_body">Deny always overrides allow across client, profile, and global rules. Write tools default to ask and cannot auto-allow from a manifest alone.</string>
     <string name="policy_current_line">Default: %1$s · Effective: %2$s</string>
+    <string name="policy_extra_override_line">Override (%1$s): %2$s</string>
+    <string name="policy_write_bulk_title">Write / submit tools</string>
+    <string name="policy_write_bulk_status">%1$d / %2$d allowed without prompt (default: ask; deny always wins)</string>
+    <string name="policy_write_bulk_confirm_title">Allow all write tools without asking?</string>
+    <string name="policy_write_bulk_confirm_body">The following write tools will run without per-call approval prompts:\n%1$s\n\nYou can revert to ask at any time. Explicit deny rules always take precedence.</string>
+    <string name="tool_filter_all">All (%1$d)</string>
+    <string name="tool_filter_write">Write / submit (%1$d)</string>
     <string name="policy_remaining">Expires in %1$s</string>
     <string name="approval_card_title">%1$s.%2$s</string>
     <string name="approval_card_body">Client: %1$s · Profile: %2$s · Timeout: %3$ds</string>
