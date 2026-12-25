@@ -148,6 +148,10 @@ class AppPreferences(context: Context) {
         get() = prefs.getLong(KEY_PERMANENT_TIMED_OUT_DAY, -1L)
         set(value) { prefs.edit().putLong(KEY_PERMANENT_TIMED_OUT_DAY, value).apply() }
 
+    var autoConnectOnBoot: Boolean
+        get() = prefs.getBoolean(KEY_AUTO_CONNECT_ON_BOOT, true)
+        set(value) { prefs.edit().putBoolean(KEY_AUTO_CONNECT_ON_BOOT, value).apply() }
+
     companion object {
         private const val KEY_RELAY_URL = "relay_url"
         private const val KEY_USE_PULLEY = "use_pulley"
@@ -158,6 +162,7 @@ class AppPreferences(context: Context) {
         private const val KEY_PERMANENT_MODE = "permanent_mode"
         private const val KEY_PERMANENT_CHARGING_ONLY = "permanent_charging_only"
         private const val KEY_PERMANENT_TIMED_OUT_DAY = "permanent_timed_out_day"
+        private const val KEY_AUTO_CONNECT_ON_BOOT = "auto_connect_on_boot"
 
         fun normalizeRelayUrl(raw: String): String = raw.trim().trimEnd('/')
 

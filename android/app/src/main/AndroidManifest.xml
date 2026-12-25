@@ -36,6 +36,11 @@
             android:foregroundServiceType="dataSync" />
 
         <service
+            android:name=".service.BootConnectJobService"
+            android:exported="false"
+            android:permission="android.permission.BIND_JOB_SERVICE" />
+
+        <service
             android:name=".service.YadoriMessagingService"
             android:exported="false">
             <intent-filter>

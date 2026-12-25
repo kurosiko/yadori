@@ -41,6 +41,8 @@ fun HomeScreen(
     permanentChargingOnly: Boolean = false,
     onSetPermanentMode: (Boolean) -> Unit = {},
     onSetPermanentChargingOnly: (Boolean) -> Unit = {},
+    autoConnectOnBoot: Boolean = true,
+    onSetAutoConnectOnBoot: (Boolean) -> Unit = {},
     onConnect: () -> Unit,
     onDisconnect: () -> Unit,
     onAddConnection: () -> Unit,
@@ -195,6 +197,28 @@ fun HomeScreen(
                         } else {
                             stringResource(R.string.permanent_mode_desc_play)
                         },
+                        style = MaterialTheme.typography.bodySmall,
+                    )
+                    Spacer(modifier = Modifier.height(4.dp))
+                    androidx.compose.foundation.layout.Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        val autoConnectLabel = stringResource(R.string.auto_connect_on_boot_label)
+                        Text(
+                            text = autoConnectLabel,
+                            modifier = Modifier.weight(1f),
+                            style = MaterialTheme.typography.bodyMedium,
+                        )
+                        Switch(
+                            checked = autoConnectOnBoot,
+                            onCheckedChange = onSetAutoConnectOnBoot,
+                            modifier = Modifier.semantics { contentDescription = autoConnectLabel },
+                        )
+                    }
+                    Text(
+                        text = stringResource(R.string.auto_connect_on_boot_desc),
                         style = MaterialTheme.typography.bodySmall,
                     )
                 }
