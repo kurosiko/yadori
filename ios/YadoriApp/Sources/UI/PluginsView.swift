@@ -32,15 +32,11 @@ struct PluginsView: View {
                     Section {
                         ForEach(viewModel.plugins, id: \.id) { plugin in
                             NavigationLink {
-                                if let detail = viewModel.pluginDetails[plugin.id] {
-                                    PluginDetailView(
-                                        viewModel: viewModel,
-                                        detail: detail,
-                                        onPickUpdatePackage: onPickPackage
-                                    )
-                                } else {
-                                    Text(plugin.name)
-                                }
+                                PluginDetailView(
+                                    viewModel: viewModel,
+                                    pluginId: plugin.id,
+                                    onPickUpdatePackage: onPickPackage
+                                )
                             } label: {
                                 HStack {
                                     VStack(alignment: .leading, spacing: 2) {
@@ -90,7 +86,7 @@ private struct ToolEditTarget: Identifiable {
 
 struct PluginDetailView: View {
     @Bindable var viewModel: YadoriViewModel
-    let detail: FfiPluginDetail
+    let pluginId: String
     let onPickUpdatePackage: () -> Void
 
     @Environment(\.dismiss) private var dismiss
@@ -99,12 +95,17 @@ struct PluginDetailView: View {
     @State private var showBulkAllowConfirm = false
     @State private var showWriteOnly = false
 
+    private var detail: FfiPluginDetail? {
+        viewModel.pluginDetails[pluginId]
+    }
+
     private var writeTools: [FfiPluginToolInfo] {
-        detail.tools.filter { !$0.readOnlyHint }
+        detail?.tools.filter { !$0.readOnlyHint } ?? []
     }
 
     private var displayedTools: [FfiPluginToolInfo] {
-        showWriteOnly ? writeTools : detail.tools
+        guard let detail else { return [] }
+        return showWriteOnly ? writeTools : detail.tools
     }
 
     private var allowedWriteCount: Int {
@@ -112,7 +113,8 @@ struct PluginDetailView: View {
     }
 
     private var hasAnyWriteOverride: Bool {
-        writeTools.contains { tool in
+        guard let detail else { return false }
+        return writeTools.contains { tool in
             tool.globalPolicy != nil || viewModel.toolPolicies.contains {
                 $0.scope.hasPrefix("client:") &&
                     $0.pluginId == detail.id &&
@@ -123,6 +125,20 @@ struct PluginDetailView: View {
     }
 
     var body: some View {
+        Group {
+            if let detail {
+                detailContent(detail)
+            } else {
+                Text(pluginId)
+                    .foregroundStyle(.secondary)
+                    .onAppear { dismiss() }
+            }
+        }
+        .navigationTitle(detail?.name ?? pluginId)
+    }
+
+    @ViewBuilder
+    private func detailContent(_ detail: FfiPluginDetail) -> some View {
         List {
             Section {
                 HStack {
@@ -296,7 +312,6 @@ struct PluginDetailView: View {
                 }
             )
         }
-        .navigationTitle(detail.name)
         .sheet(item: $editingTool) { target in
             let initial: PolicySelection = {
                 switch target.tool.globalPolicy {

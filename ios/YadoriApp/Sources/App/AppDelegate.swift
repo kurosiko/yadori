@@ -42,10 +42,11 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
             level: "I",
             message: "registered for APNs (sandbox=\(isSandbox))"
         )
+        let refresh = self.onRefreshRequested
         Task {
             await container.awaitInitialized()
             await container.tunnelCoordinator.syncApnsToken(apnsToken: hexToken, sandbox: isSandbox)
-            await onRefreshRequested?()
+            await refresh?()
         }
     }
 
@@ -82,6 +83,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         let kind = data["kind"] ?? "wake"
         container.debugLogBuffer.append(tag: "apns", level: "I", message: "APNs wake received kind=\(kind)")
 
+        let refresh = self.onRefreshRequested
         Task {
             await container.awaitInitialized()
             let woke = await container.tunnelCoordinator.handleWake(
@@ -96,7 +98,7 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
                 if await MainActor.run(body: { UIApplication.shared.applicationState != .active }) {
                     await container.tunnelCoordinator.disconnect()
                 }
-                await onRefreshRequested?()
+                await refresh?()
                 completionHandler(.newData)
             } else {
                 completionHandler(.failed)

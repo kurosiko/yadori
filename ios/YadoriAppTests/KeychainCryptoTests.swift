@@ -1,4 +1,5 @@
 import CryptoKit
+import Security
 import XCTest
 @testable import Yadori
 
