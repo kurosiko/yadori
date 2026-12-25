@@ -955,7 +955,7 @@ flowchart LR
 | P2 | F-31 端末能力(カレンダー・位置情報・ファイル)、F-36 `host-auth`、F-33 resources / prompts |
 | P3 | F-30 レジストリとアプリ内ストア、F-32 JS/Python SDK、プラグインの自動更新 |
 | P4 | F-35 PC ホストへのフェイルオーバー、F-34 UnifiedPush / F-Droid、F-37 外部 MCP プロキシ |
-| P5 | F-38 iOS の調査、Play 配布 |
+| P5 | F-38 iOS 移植版（[ADR-0012](adr/0012-ios-port.md)、`ios/`）、Play 配布 |
 
 ---
 
