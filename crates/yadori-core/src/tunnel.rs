@@ -13,8 +13,9 @@ use yadori_proto::{
 };
 use yadori_store::{GrantRecord, NewAuditEntry};
 use yadori_tunnel::{
-    BoxFuture, TunnelConfig, TunnelHandle, TunnelHandler, TunnelSender, TunnelState,
-    register_device, relay_origin, start_tunnel, update_push_token,
+    ApnsEnvironment, BoxFuture, TunnelConfig, TunnelHandle, TunnelHandler, TunnelSender,
+    TunnelState, register_device, relay_origin, start_tunnel, update_apns_push_token,
+    update_push_token,
 };
 
 use crate::{ConsentRequest, CoreError, CoreEvent, YadoriCore, now_unix_secs};
@@ -153,6 +154,35 @@ impl YadoriCore {
             &meta.relay_url,
             &meta.device_id,
             fcm_token,
+            now_unix_secs(),
+            |d| platform.sign(d),
+        )
+        .await
+        .map_err(|e| CoreError::Platform(e.to_string()))
+    }
+
+    pub async fn update_apns_token(
+        &self,
+        apns_token: &str,
+        sandbox: bool,
+    ) -> Result<(), CoreError> {
+        let meta = self
+            .device_meta
+            .lock()
+            .unwrap_or_else(|e| e.into_inner())
+            .clone()
+            .ok_or_else(|| CoreError::Invalid("device is not registered".into()))?;
+        let environment = if sandbox {
+            ApnsEnvironment::Sandbox
+        } else {
+            ApnsEnvironment::Production
+        };
+        let platform = Arc::clone(&self.shared.platform);
+        update_apns_push_token(
+            &meta.relay_url,
+            &meta.device_id,
+            apns_token,
+            environment,
             now_unix_secs(),
             |d| platform.sign(d),
         )

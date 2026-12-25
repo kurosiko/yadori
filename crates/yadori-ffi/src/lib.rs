@@ -485,12 +485,17 @@ impl YadoriCoreHandle {
                 .map_err(|e| FfiError::Internal {
                     msg: format!("failed to build tokio runtime: {e}"),
                 })?;
-            let core_cfg = CoreConfig {
-                data_dir: PathBuf::from(config.data_dir),
-                execution_mode: match config.execution_mode {
+            let execution_mode = if cfg!(target_os = "ios") {
+                ExecutionMode::Pulley
+            } else {
+                match config.execution_mode {
                     FfiExecutionMode::Cranelift => ExecutionMode::Cranelift,
                     FfiExecutionMode::Pulley => ExecutionMode::Pulley,
-                },
+                }
+            };
+            let core_cfg = CoreConfig {
+                data_dir: PathBuf::from(config.data_dir),
+                execution_mode,
                 verification_mode: match config.verification_mode {
                     FfiVerificationMode::RequireSignature => VerificationMode::RequireSignature,
                     FfiVerificationMode::AllowUnsignedDev => VerificationMode::AllowUnsignedDev,
@@ -570,6 +575,14 @@ impl YadoriCoreHandle {
             Ok(self
                 .runtime
                 .block_on(self.core.update_fcm_token(&fcm_token))?)
+        })
+    }
+
+    pub fn update_apns_token(&self, apns_token: String, sandbox: bool) -> Result<(), FfiError> {
+        catch_ffi(|| {
+            Ok(self
+                .runtime
+                .block_on(self.core.update_apns_token(&apns_token, sandbox))?)
         })
     }
 
@@ -959,5 +972,71 @@ fn map_plugin_info(p: yadori_core::PluginInfo) -> FfiPluginInfo {
         publisher_key: p.publisher_key,
         wasm_sha256: p.wasm_sha256,
         tool_count: p.tool_count as u32,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    struct DummyPlatform;
+
+    impl FfiPlatform for DummyPlatform {
+        fn device_public_key(&self) -> Vec<u8> {
+            Vec::new()
+        }
+
+        fn sign(&self, _data: Vec<u8>) -> Result<Vec<u8>, FfiError> {
+            Err(FfiError::Platform {
+                msg: "unimplemented".into(),
+            })
+        }
+
+        fn seal(&self, plaintext: Vec<u8>) -> Result<Vec<u8>, FfiError> {
+            Ok(plaintext)
+        }
+
+        fn open(&self, sealed: Vec<u8>) -> Result<Vec<u8>, FfiError> {
+            Ok(sealed)
+        }
+
+        fn notify(&self, _notification: FfiNotification) -> Result<(), FfiError> {
+            Ok(())
+        }
+
+        fn request_approval(&self, _req: FfiApprovalRequest) {}
+
+        fn request_consent(&self, _req: FfiConsentRequest) {}
+
+        fn on_event(&self, _ev: FfiCoreEvent) {}
+    }
+
+    #[test]
+    fn ffi_core_handle_starts_and_stops_in_pulley_mode() {
+        let tmp = std::env::temp_dir().join(format!("yadori-ffi-test-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&tmp);
+        std::fs::create_dir_all(&tmp).unwrap();
+
+        let handle = YadoriCoreHandle::new(
+            FfiCoreConfig {
+                data_dir: tmp.to_string_lossy().into_owned(),
+                execution_mode: FfiExecutionMode::Pulley,
+                verification_mode: FfiVerificationMode::RequireSignature,
+                ask_timeout_secs: 45,
+                rate_limit_per_min: 30,
+                audit_retention_days: 30,
+            },
+            Arc::new(DummyPlatform),
+        )
+        .unwrap();
+
+        handle.start().unwrap();
+        let status = handle.status();
+        assert!(status.running);
+        assert_eq!(status.execution_mode, "pulley");
+        handle.stop();
+        assert!(!handle.status().running);
+
+        let _ = std::fs::remove_dir_all(&tmp);
     }
 }
