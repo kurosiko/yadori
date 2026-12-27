@@ -113,7 +113,7 @@ final class IosKeychainCryptoManager: KeychainCrypto, @unchecked Sendable {
         if let existingData = try readKeychainData(service: service, account: deviceKeyAccount) {
             let kindData = try readKeychainData(service: service, account: deviceKeyKindAccount)
             let kind = kindData.flatMap { String(data: $0, encoding: .utf8) }
-            if kind == "se" || (kind == nil && SecureEnclave.isSupported) {
+            if kind == "se" || (kind == nil && SecureEnclave.isAvailable) {
                 if let seKey = try? SecureEnclave.P256.Signing.PrivateKey(dataRepresentation: existingData) {
                     return .secureEnclave(seKey)
                 }
@@ -124,7 +124,7 @@ final class IosKeychainCryptoManager: KeychainCrypto, @unchecked Sendable {
             throw KeychainCryptoError.invalidKeyData
         }
 
-        if SecureEnclave.isSupported {
+        if SecureEnclave.isAvailable {
             if let seKey = try? SecureEnclave.P256.Signing.PrivateKey() {
                 try saveKeychainData(seKey.dataRepresentation, service: service, account: deviceKeyAccount)
                 try saveKeychainData(Data("se".utf8), service: service, account: deviceKeyKindAccount)

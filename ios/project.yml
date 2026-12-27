@@ -13,6 +13,7 @@ settings:
     CODE_SIGN_STYLE: Automatic
     ENABLE_USER_SCRIPT_SANDBOXING: "NO"
     IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+    "EXCLUDED_ARCHS[sdk=iphonesimulator*]": x86_64
 targets:
   YadoriApp:
     type: application
@@ -22,10 +23,9 @@ targets:
       - path: Generated
         optional: true
       - path: YadoriApp/Resources
-    info:
-      path: YadoriApp/Info.plist
     settings:
       base:
+        INFOPLIST_FILE: YadoriApp/Info.plist
         PRODUCT_BUNDLE_IDENTIFIER: io.github.kurosiko.yadori
         PRODUCT_NAME: Yadori
         PRODUCT_MODULE_NAME: Yadori
