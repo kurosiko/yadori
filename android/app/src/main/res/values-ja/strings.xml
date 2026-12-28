@@ -201,4 +201,6 @@
     <string name="permanent_charging_only_label">充電中のみ有効にする</string>
     <string name="permanent_mode_desc_github">GitHub 版では specialUse フォアグラウンドサービスで 6 時間上限なしに常時接続します。既定は待機中通信ゼロのオンデマンドモードです。</string>
     <string name="permanent_mode_desc_play">Play 版では dataSync を使用し、Android の 6 時間上限に達した日は自動でオンデマンドモードへ戻ります。</string>
+    <string name="auto_connect_on_boot_label">端末起動時に自動で接続</string>
+    <string name="auto_connect_on_boot_desc">スマホの起動後に Yadori を自動起動し、リレーへの接続を試みます。</string>
 </resources>

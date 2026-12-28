@@ -127,6 +127,7 @@ class AppContainer(private val context: Context) {
             cm.registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
                 override fun onAvailable(network: Network) {
                     coreClient.triggerReconnect()
+                    tunnelCoordinator.onNetworkAvailable()
                 }
             })
         }
