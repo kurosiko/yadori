@@ -66,6 +66,7 @@ fun MainScreen(
     var relayUrlState by remember { mutableStateOf(container.preferences.relayUrl) }
     var permanentMode by remember { mutableStateOf(container.preferences.permanentMode) }
     var permanentChargingOnly by remember { mutableStateOf(container.preferences.permanentChargingOnly) }
+    var autoConnectOnBoot by remember { mutableStateOf(container.preferences.autoConnectOnBoot) }
 
     val tabs = listOf(
         NavTab(R.string.tab_home, Icons.Filled.Home),
@@ -221,6 +222,11 @@ fun MainScreen(
                                     .setAction(TunnelService.ACTION_REFRESH_MODE),
                             )
                         }
+                    },
+                    autoConnectOnBoot = autoConnectOnBoot,
+                    onSetAutoConnectOnBoot = { enabled ->
+                        autoConnectOnBoot = enabled
+                        container.preferences.autoConnectOnBoot = enabled
                     },
                     onConnect = {
                         val relayUrl = container.preferences.relayUrl

@@ -1,8 +1,12 @@
 package io.github.kurosiko.yadori.core
 
 import io.github.kurosiko.yadori.data.YadoriCoreClient
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import uniffi.yadori_ffi.FfiConnectReason
 
 /**
@@ -15,6 +19,12 @@ class TunnelCoordinator(
     private val clientProvider: () -> YadoriCoreClient,
     private val debugLog: DebugLogBuffer? = null,
 ) {
+    private val networkAvailableEvents = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
+
+    fun onNetworkAvailable() {
+        networkAvailableEvents.tryEmit(Unit)
+    }
+
     suspend fun connectIfNeeded(
         relayUrl: String,
         reason: FfiConnectReason,
@@ -33,6 +43,40 @@ class TunnelCoordinator(
         }
         syncFcmToken(client, fcmToken)
         return true
+    }
+
+    suspend fun connectWithRetry(
+        relayUrl: String,
+        reason: FfiConnectReason,
+        fcmToken: String?,
+        retryDelaysMs: List<Long> = DEFAULT_BOOT_RETRY_DELAYS_MS,
+        waitBeforeRetry: (suspend (Long) -> Unit)? = null,
+    ): Boolean {
+        if (relayUrl.trim().isBlank()) return false
+        for (attempt in 0..retryDelaysMs.size) {
+            try {
+                return connectIfNeeded(relayUrl, reason, fcmToken)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (err: Throwable) {
+                debugLog?.append(
+                    "tunnel",
+                    "W",
+                    "tunnel connect attempt ${attempt + 1} failed: ${err.javaClass.simpleName}",
+                )
+            }
+            if (attempt < retryDelaysMs.size) {
+                val delayMs = retryDelaysMs[attempt]
+                if (waitBeforeRetry != null) {
+                    waitBeforeRetry(delayMs)
+                } else {
+                    withTimeoutOrNull(delayMs) {
+                        networkAvailableEvents.first()
+                    }
+                }
+            }
+        }
+        return false
     }
 
     suspend fun handleWake(
@@ -83,5 +127,9 @@ class TunnelCoordinator(
         }.onFailure { err ->
             debugLog?.append("tunnel", "W", "FCM token sync deferred: ${err.javaClass.simpleName}")
         }
+    }
+
+    companion object {
+        val DEFAULT_BOOT_RETRY_DELAYS_MS: List<Long> = listOf(3_000L, 6_000L, 12_000L)
     }
 }

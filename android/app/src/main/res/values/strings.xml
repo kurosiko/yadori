@@ -201,4 +201,6 @@
     <string name="permanent_charging_only_label">Only while charging</string>
     <string name="permanent_mode_desc_github">Uses a specialUse foreground service to keep the tunnel connected without the 6-hour dataSync cap. Default is on-demand (zero standby network).</string>
     <string name="permanent_mode_desc_play">Uses a dataSync foreground service and automatically falls back to on-demand mode for the rest of the day when Android enforces the 6-hour limit.</string>
+    <string name="auto_connect_on_boot_label">Auto-connect on device boot</string>
+    <string name="auto_connect_on_boot_desc">Starts Yadori after reboot and attempts to connect to the relay automatically.</string>
 </resources>
