@@ -20,9 +20,31 @@ struct RegisterDeviceResponse {
     device_id: String,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum ApnsEnvironment {
+    Production,
+    Sandbox,
+}
+
+impl ApnsEnvironment {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Production => "production",
+            Self::Sandbox => "sandbox",
+        }
+    }
+}
+
 #[derive(Debug, Serialize)]
 struct UpdatePushRequest<'a> {
     fcm_token: &'a str,
+}
+
+#[derive(Debug, Serialize)]
+struct UpdateApnsPushRequest<'a> {
+    apns_token: &'a str,
+    apns_environment: ApnsEnvironment,
 }
 
 /// Normalizes a relay URL to its canonical origin string (e.g. `https://relay.example.com`).
@@ -165,4 +187,69 @@ where
         )));
     }
     Ok(())
+}
+
+/// Updates the device's APNs token and environment via `PUT /v1/devices/{id}/push`
+/// authenticated with a device JWT.
+pub async fn update_apns_push_token<F>(
+    relay_url: &str,
+    device_id: &str,
+    apns_token: &str,
+    environment: ApnsEnvironment,
+    now_secs: i64,
+    signer: F,
+) -> Result<(), TunnelError>
+where
+    F: FnOnce(&[u8]) -> Result<Vec<u8>, String>,
+{
+    let origin = relay_origin(relay_url)?;
+    let jwt = build_device_jwt(device_id, relay_url, now_secs, signer)?;
+    let endpoint = format!("{origin}/v1/devices/{device_id}/push");
+    let client = build_http_client()?;
+    let res = client
+        .put(&endpoint)
+        .bearer_auth(jwt)
+        .json(&UpdateApnsPushRequest {
+            apns_token,
+            apns_environment: environment,
+        })
+        .send()
+        .await
+        .map_err(|e| TunnelError::Http(e.to_string()))?;
+    if !res.status().is_success() {
+        return Err(TunnelError::Http(format!(
+            "update_apns_push_token failed with status {}",
+            res.status()
+        )));
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn apns_environment_and_request_serialize_lowercase() {
+        assert_eq!(ApnsEnvironment::Production.as_str(), "production");
+        assert_eq!(ApnsEnvironment::Sandbox.as_str(), "sandbox");
+        let json = serde_json::to_value(UpdateApnsPushRequest {
+            apns_token: "abcd1234",
+            apns_environment: ApnsEnvironment::Sandbox,
+        })
+        .unwrap();
+        assert_eq!(
+            json,
+            serde_json::json!({
+                "apns_token": "abcd1234",
+                "apns_environment": "sandbox"
+            })
+        );
+        let prod_json = serde_json::to_value(UpdateApnsPushRequest {
+            apns_token: "abcd1234",
+            apns_environment: ApnsEnvironment::Production,
+        })
+        .unwrap();
+        assert_eq!(prod_json["apns_environment"], "production");
+    }
 }

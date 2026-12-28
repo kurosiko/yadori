@@ -159,11 +159,16 @@ pub struct PluginRuntime {
 
 impl PluginRuntime {
     pub fn new(
-        config: RuntimeConfig,
+        mut config: RuntimeConfig,
         callbacks: Arc<dyn HostCallbacks>,
         dns: Arc<dyn DnsResolver>,
         http_backend: Arc<dyn HttpBackend>,
     ) -> Result<Self, RuntimeError> {
+        let ios_mode = cfg!(target_os = "ios") || config.ios_sandbox_mode;
+        if ios_mode {
+            config.execution_mode = ExecutionMode::Pulley;
+            config.ios_sandbox_mode = true;
+        }
         let mut wt_cfg = Config::new();
         wt_cfg.epoch_interruption(true);
         wt_cfg.wasm_component_model(true);
@@ -172,6 +177,14 @@ impl PluginRuntime {
         } else {
             wasmtime::WasmBacktraceDetails::Disable
         });
+        if ios_mode {
+            wt_cfg.signals_based_traps(false);
+            wt_cfg.macos_use_mach_ports(false);
+            wt_cfg.memory_reservation(0);
+            wt_cfg.memory_guard_size(0);
+            wt_cfg.memory_reservation_for_growth(16 * 1024 * 1024);
+            wt_cfg.memory_init_cow(false);
+        }
         if config.execution_mode == ExecutionMode::Pulley {
             wt_cfg
                 .target("pulley64")
@@ -536,6 +549,11 @@ impl PluginRuntime {
         hasher.update(wasm_bytes);
         let sha = hex::encode(hasher.finalize());
         let target = self.config.execution_mode.cache_tag();
+        let nosig = if self.config.ios_sandbox_mode {
+            "-nosig"
+        } else {
+            ""
+        };
         let dbg =
             if self.config.debug_info && self.config.execution_mode == ExecutionMode::Cranelift {
                 "-dbg"
@@ -543,7 +561,7 @@ impl PluginRuntime {
                 ""
             };
         let wt_ver = env!("CARGO_PKG_VERSION");
-        Some(dir.join(format!("{sha}-wt52-{wt_ver}-{target}{dbg}.cwasm")))
+        Some(dir.join(format!("{sha}-wt52-{wt_ver}-{target}{nosig}{dbg}.cwasm")))
     }
 
     fn compile_or_load_cached(&self, wasm_bytes: &[u8]) -> Result<(Component, bool), RuntimeError> {

@@ -1,7 +1,8 @@
 import { DurableObject } from "cloudflare:workers";
 import type { JWK } from "jose";
 
-import { sendWakePush, type FcmConfig } from "../fcm";
+import type { ApnsConfig, ApnsEnvironment } from "../apns";
+import { sendWakeToDevice, type FcmConfig } from "../fcm";
 import {
   JSONRPC_INVALID_PARAMS,
   JSONRPC_INVALID_REQUEST,
@@ -67,7 +68,7 @@ export type TokenExchangeResult =
   | { ok: true; body: TokenPayload }
   | { ok: false; status: 400; error: string };
 
-export interface RelayEnv extends FcmConfig {
+export interface RelayEnv extends FcmConfig, ApnsConfig {
   DEVICE_HUB: DurableObjectNamespace<DeviceHub>;
   RELAY_SIGNING_KEY_JWK?: string;
   RELAY_ORIGIN?: string;
@@ -230,6 +231,18 @@ export class DeviceHub extends DurableObject<RelayEnv> {
         public_jwk_json TEXT NOT NULL
       );
     `);
+    const deviceCols = new Set(
+      sql
+        .exec<{ name: string }>("PRAGMA table_info(device)")
+        .toArray()
+        .map((r) => r.name),
+    );
+    if (!deviceCols.has("apns_token")) {
+      sql.exec("ALTER TABLE device ADD COLUMN apns_token TEXT");
+    }
+    if (!deviceCols.has("apns_environment")) {
+      sql.exec("ALTER TABLE device ADD COLUMN apns_environment TEXT");
+    }
   }
 
   private nowSecs(): number {
@@ -347,14 +360,18 @@ export class DeviceHub extends DurableObject<RelayEnv> {
     deviceId: string;
     publicKey: EcPublicJwk;
     fcmToken: string | null;
+    apnsToken?: string | null;
+    apnsEnvironment?: ApnsEnvironment | null;
     appVersion: string;
   }): Promise<void> {
     const now = this.nowSecs();
     this.ctx.storage.sql.exec(
-      "INSERT INTO device (id, public_key_json, fcm_token, app_version, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?5)",
+      "INSERT INTO device (id, public_key_json, fcm_token, apns_token, apns_environment, app_version, created_at, updated_at) VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?7)",
       input.deviceId,
       JSON.stringify(input.publicKey),
       input.fcmToken,
+      input.apnsToken ?? null,
+      input.apnsEnvironment ?? null,
       input.appVersion,
       now,
     );
@@ -366,6 +383,8 @@ export class DeviceHub extends DurableObject<RelayEnv> {
     id: string;
     public_key_json: string;
     fcm_token: string | null;
+    apns_token: string | null;
+    apns_environment: ApnsEnvironment | null;
     app_version: string;
   } | null {
     return (
@@ -374,8 +393,10 @@ export class DeviceHub extends DurableObject<RelayEnv> {
           id: string;
           public_key_json: string;
           fcm_token: string | null;
+          apns_token: string | null;
+          apns_environment: ApnsEnvironment | null;
           app_version: string;
-        }>("SELECT id, public_key_json, fcm_token, app_version FROM device LIMIT 1")
+        }>("SELECT id, public_key_json, fcm_token, apns_token, apns_environment, app_version FROM device LIMIT 1")
         .toArray()[0] ?? null
     );
   }
@@ -417,7 +438,9 @@ export class DeviceHub extends DurableObject<RelayEnv> {
     deviceId: string;
     authHeader: string | null;
     expectedAud: string;
-    fcmToken: string;
+    fcmToken?: string | null;
+    apnsToken?: string | null;
+    apnsEnvironment?: ApnsEnvironment | null;
   }): Promise<{ ok: boolean; status: number }> {
     const device = this.getDeviceRow();
     if (!device || device.id !== input.deviceId) {
@@ -427,12 +450,24 @@ export class DeviceHub extends DurableObject<RelayEnv> {
     if (!authed) {
       return { ok: false, status: 401 };
     }
-    this.ctx.storage.sql.exec(
-      "UPDATE device SET fcm_token = ?1, updated_at = ?2 WHERE id = ?3",
-      input.fcmToken,
-      this.nowSecs(),
-      input.deviceId,
-    );
+    const now = this.nowSecs();
+    if (input.fcmToken !== undefined && input.fcmToken !== null) {
+      this.ctx.storage.sql.exec(
+        "UPDATE device SET fcm_token = ?1, updated_at = ?2 WHERE id = ?3",
+        input.fcmToken,
+        now,
+        input.deviceId,
+      );
+    }
+    if (input.apnsToken !== undefined && input.apnsToken !== null) {
+      this.ctx.storage.sql.exec(
+        "UPDATE device SET apns_token = ?1, apns_environment = ?2, updated_at = ?3 WHERE id = ?4",
+        input.apnsToken,
+        input.apnsEnvironment ?? "production",
+        now,
+        input.deviceId,
+      );
+    }
     const deviceHash = (await sha256Hex(input.deviceId)).slice(0, 12);
     logEvent({ event: "device.push_updated", route: "PUT /v1/devices/:id/push", status: 200, device_hash: deviceHash });
     return { ok: true, status: 200 };
@@ -508,7 +543,14 @@ export class DeviceHub extends DurableObject<RelayEnv> {
     if (ws) {
       ws.send(encodeFrame(frame));
     } else {
-      await sendWakePush(this.env, device.id, device.fcm_token, cid);
+      await sendWakeToDevice(this.env, {
+        deviceId: device.id,
+        fcmToken: device.fcm_token,
+        apnsToken: device.apns_token,
+        apnsEnvironment: device.apns_environment,
+        requestId: cid,
+        kind: "consent",
+      });
     }
     const deviceHash = (await sha256Hex(device.id)).slice(0, 12);
     logEvent({ event: "oauth.consent_created", route: "GET /authorize", status: 200, request_id: cid, device_hash: deviceHash });
@@ -1354,7 +1396,14 @@ export class DeviceHub extends DurableObject<RelayEnv> {
     if (!ws) {
       const device = this.getDeviceRow();
       if (device) {
-        await sendWakePush(this.env, device.id, device.fcm_token, requestId);
+        await sendWakeToDevice(this.env, {
+          deviceId: device.id,
+          fcmToken: device.fcm_token,
+          apnsToken: device.apns_token,
+          apnsEnvironment: device.apns_environment,
+          requestId,
+          kind: "wake",
+        });
       }
       ws = await this.waitForDeviceSocket(wakeTimeoutMs);
     }

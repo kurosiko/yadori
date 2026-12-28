@@ -7,7 +7,10 @@ pub use client::{
     BoxFuture, TunnelConfig, TunnelHandle, TunnelHandler, TunnelSender, TunnelState,
     backoff_delay_ms, start_tunnel,
 };
-pub use http::{build_device_jwt, register_device, relay_origin, tunnel_ws_url, update_push_token};
+pub use http::{
+    ApnsEnvironment, build_device_jwt, register_device, relay_origin, tunnel_ws_url,
+    update_apns_push_token, update_push_token,
+};
 
 #[derive(Debug, Error)]
 pub enum TunnelError {

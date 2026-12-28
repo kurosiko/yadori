@@ -1,0 +1,70 @@
+name: iOS
+on:
+  push:
+    branches: [main, develop]
+  pull_request:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+permissions:
+  contents: read
+jobs:
+  ios-build-and-test:
+    name: ios-build-and-test
+    runs-on: macos-15
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          fetch-depth: ${{ github.event_name == 'pull_request' && 0 || 1 }}
+      - id: scope
+        name: Detect relevant changes
+        run: |
+          if [[ "${GITHUB_EVENT_NAME}" != "pull_request" || "${GITHUB_BASE_REF}" == "main" ]]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if ! git rev-parse --verify "origin/${GITHUB_BASE_REF}" >/dev/null 2>&1; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          if git diff --name-only "origin/${GITHUB_BASE_REF}...HEAD" | grep -qE '^(ios/|crates/|wit/|scripts/build-ios-libs\.sh$|Cargo\.toml$|Cargo\.lock$|rust-toolchain\.toml$|\.github/workflows/ios\.yml$)'; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+            echo "No iOS-relevant changes; skipping build."
+          fi
+      - if: steps.scope.outputs.run == 'true'
+        uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: ios
+      - if: steps.scope.outputs.run == 'true'
+        name: Ensure Rust iOS targets and XcodeGen
+        run: |
+          rustup show
+          rustup target add aarch64-apple-ios aarch64-apple-ios-sim
+          brew install xcodegen
+      - if: steps.scope.outputs.run == 'true'
+        name: Check real-device arm64 compilation
+        env:
+          IPHONEOS_DEPLOYMENT_TARGET: "17.0"
+        run: cargo check --locked -p yadori-ffi --lib --target aarch64-apple-ios
+      - if: steps.scope.outputs.run == 'true'
+        name: Build iOS Simulator XCFramework and Swift bindings
+        run: ./scripts/build-ios-libs.sh --debug --sim-only
+      - if: steps.scope.outputs.run == 'true'
+        name: Generate Xcode project
+        working-directory: ios
+        run: xcodegen generate
+      - if: steps.scope.outputs.run == 'true'
+        name: Run iOS Simulator tests
+        run: |
+          SIM_ID="$(xcrun simctl list devices available iPhone -j | python3 -c 'import json,sys; d=json.load(sys.stdin)["devices"]; items=[x["udid"] for k,v in sorted(d.items(), reverse=True) if "iOS" in k for x in v if x.get("isAvailable") and "iPhone" in x.get("name","")]; print(items[0])')"
+          test -n "$SIM_ID"
+          echo "Using simulator: $SIM_ID"
+          xcodebuild test \
+            -project ios/Yadori.xcodeproj \
+            -scheme YadoriApp \
+            -destination "platform=iOS Simulator,id=${SIM_ID}" \
+            CODE_SIGNING_ALLOWED=NO

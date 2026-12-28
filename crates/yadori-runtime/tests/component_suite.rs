@@ -1125,3 +1125,199 @@ async fn host_callbacks_and_egress_offload_off_wasm_fiber_stack() {
         "egress HTTP ran too far from OS thread stack: anchor={anchor_addr:#x} http={http_stack_addr:#x}"
     );
 }
+
+#[tokio::test]
+async fn ios_sandbox_pulley_mode_runs_plugins_and_enforces_limits() {
+    let dir = tempfile::tempdir().unwrap();
+    let cfg = RuntimeConfig {
+        cache_dir: Some(dir.path().to_path_buf()),
+        execution_mode: ExecutionMode::Cranelift,
+        ios_sandbox_mode: true,
+        consecutive_trap_limit: 5,
+        ..Default::default()
+    };
+    let cb = Arc::new(TestCallbacks::default());
+    let dns = Arc::new(StaticDnsResolver::default().with_entry(
+        "allowed.example.com",
+        vec!["93.184.216.34".parse::<IpAddr>().unwrap()],
+    ));
+    let http = Arc::new(MockHttpBackend::new(Arc::new(|req| {
+        Ok(Response::builder()
+            .status(StatusCode::OK)
+            .body(Bytes::from(format!("ok:{}", req.host)))
+            .unwrap())
+    })));
+
+    let rt = PluginRuntime::new(cfg.clone(), cb.clone(), dns.clone(), http.clone()).unwrap();
+    assert_eq!(rt.execution_mode(), ExecutionMode::Pulley);
+
+    // 1. hello executes and caches with -nosig tag
+    rt.load_plugin(
+        test_manifest("hello", "greet"),
+        &load_wasm("hello"),
+        ApprovedCapabilities::default(),
+    )
+    .await
+    .unwrap();
+    let hello_out = rt
+        .call_tool(
+            "hello",
+            "greet",
+            r#"{"name":"iPhone"}"#,
+            test_ctx("ios-hello"),
+            CancelHandle::new(),
+        )
+        .await
+        .unwrap();
+    assert_eq!(extract_text(&hello_out), "hello, iPhone!");
+
+    let cache_entries: Vec<String> = std::fs::read_dir(dir.path())
+        .unwrap()
+        .map(|e| e.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    assert!(
+        cache_entries
+            .iter()
+            .any(|name| name.contains("pulley64-nosig.cwasm")),
+        "expected pulley64-nosig cache artifact, got {cache_entries:?}"
+    );
+
+    // 2. echo-http allows declared host and blocks undeclared host
+    let mut echo_manifest =
+        Manifest::from_json_str(include_str!("../../../plugins/echo-http/manifest.json")).unwrap();
+    echo_manifest.permissions.network = vec![NetworkRule {
+        host: "allowed.example.com".into(),
+        schemes: vec!["https".into()],
+        ports: vec![443],
+    }];
+    rt.load_plugin(
+        echo_manifest,
+        &load_wasm("echo-http"),
+        ApprovedCapabilities {
+            network: true,
+            ..Default::default()
+        },
+    )
+    .await
+    .unwrap();
+    let allowed_out = rt
+        .call_tool(
+            "echo_http",
+            "fetch",
+            r#"{"url":"https://allowed.example.com/ping"}"#,
+            test_ctx("ios-http-ok"),
+            CancelHandle::new(),
+        )
+        .await
+        .unwrap();
+    assert!(extract_text(&allowed_out).contains("ok:allowed.example.com"));
+
+    let denied_out = rt
+        .call_tool(
+            "echo_http",
+            "fetch",
+            r#"{"url":"https://blocked.example.com/ping"}"#,
+            test_ctx("ios-http-deny"),
+            CancelHandle::new(),
+        )
+        .await
+        .unwrap();
+    assert!(
+        denied_out.result.is_err(),
+        "expected egress error for blocked host, got {denied_out:?}"
+    );
+
+    // 3. evil-loop times out via epoch interruption
+    let mut loop_manifest = test_manifest("evil_loop", "spin");
+    loop_manifest.limits.timeout_ms = 200;
+    rt.load_plugin(
+        loop_manifest,
+        &load_wasm("evil-loop"),
+        ApprovedCapabilities::default(),
+    )
+    .await
+    .unwrap();
+    let loop_err = rt
+        .call_tool(
+            "evil_loop",
+            "spin",
+            "{}",
+            test_ctx("ios-loop"),
+            CancelHandle::new(),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(loop_err, RuntimeError::Timeout),
+        "expected Timeout, got {loop_err:?}"
+    );
+
+    // 4. evil-memory hits MemoryLimit/Trap without virtual memory reservations
+    let mut mem_manifest = test_manifest("evil_memory", "grow");
+    mem_manifest.limits.memory_mb = 16;
+    rt.load_plugin(
+        mem_manifest,
+        &load_wasm("evil-memory"),
+        ApprovedCapabilities::default(),
+    )
+    .await
+    .unwrap();
+    let mem_err = rt
+        .call_tool(
+            "evil_memory",
+            "grow",
+            "{}",
+            test_ctx("ios-mem"),
+            CancelHandle::new(),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(
+            mem_err,
+            RuntimeError::MemoryLimit(_) | RuntimeError::Trap(_)
+        ),
+        "expected MemoryLimit/Trap, got {mem_err:?}"
+    );
+
+    // 5. evil-trap auto-disables after 5 consecutive traps
+    rt.load_plugin(
+        test_manifest("evil_trap", "boom"),
+        &load_wasm("evil-trap"),
+        ApprovedCapabilities::default(),
+    )
+    .await
+    .unwrap();
+    for i in 0..5 {
+        let err = rt
+            .call_tool(
+                "evil_trap",
+                "boom",
+                "{}",
+                test_ctx(&format!("ios-trap-{i}")),
+                CancelHandle::new(),
+            )
+            .await
+            .unwrap_err();
+        assert!(matches!(err, RuntimeError::Trap(_)), "got {err:?}");
+    }
+    assert!(rt.is_plugin_disabled("evil_trap"));
+    assert_eq!(cb.disabled_events.lock().unwrap().len(), 1);
+
+    // 6. evil-import-fs rejected on load
+    let fs_err = rt
+        .load_plugin(
+            test_manifest("evil_import_fs", "read"),
+            &load_wasm("evil-import-fs"),
+            ApprovedCapabilities::default(),
+        )
+        .await
+        .unwrap_err();
+    assert!(
+        matches!(
+            fs_err,
+            RuntimeError::Inspect(InspectError::ForbiddenImport { .. })
+        ),
+        "expected ForbiddenImport, got {fs_err:?}"
+    );
+}

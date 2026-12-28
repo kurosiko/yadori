@@ -1,5 +1,12 @@
 import { SignJWT, importPKCS8 } from "jose";
 
+import {
+  sendApnsWakePush,
+  type ApnsConfig,
+  type ApnsEnvironment,
+  type ApnsWakeKind,
+} from "../apns";
+
 export interface FcmConfig {
   FCM_PROJECT_ID?: string;
   FCM_CLIENT_EMAIL?: string;
@@ -133,4 +140,37 @@ export async function sendWakePush(
   } catch {
     return { ok: false };
   }
+}
+
+export async function sendWakeToDevice(
+  env: FcmConfig & ApnsConfig,
+  args: {
+    deviceId: string;
+    fcmToken: string | null;
+    apnsToken: string | null;
+    apnsEnvironment: ApnsEnvironment | null;
+    requestId: string;
+    kind: ApnsWakeKind;
+  },
+): Promise<WakeResult> {
+  if (mockWakeFn) {
+    return mockWakeFn({
+      deviceId: args.deviceId,
+      fcmToken: args.fcmToken,
+      requestId: args.requestId,
+    });
+  }
+  if (env.WAKE_WEBHOOK_URL) {
+    return sendWakePush(env, args.deviceId, args.fcmToken, args.requestId);
+  }
+  if (args.apnsToken) {
+    return sendApnsWakePush(env, {
+      deviceId: args.deviceId,
+      apnsToken: args.apnsToken,
+      environment: args.apnsEnvironment ?? "production",
+      requestId: args.requestId,
+      kind: args.kind,
+    });
+  }
+  return sendWakePush(env, args.deviceId, args.fcmToken, args.requestId);
 }

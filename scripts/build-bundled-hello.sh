@@ -11,9 +11,10 @@ cargo build --locked --release --target wasm32-wasip2 -p hello \
 cargo build --locked -p yadori-cli
 
 "$TARGET_DIR/debug/yadori" keygen "$TMP/sample-hello.key"
-mkdir -p "$ROOT/android/app/src/main/assets/plugins"
+mkdir -p "$ROOT/android/app/src/main/assets/plugins" "$ROOT/ios/YadoriApp/Resources"
 "$TARGET_DIR/debug/yadori" plugin pack "$ROOT/plugins/hello" \
   --wasm "$TARGET_DIR/wasm-plugins/wasm32-wasip2/release/hello.wasm" \
   --key "$TMP/sample-hello.key" \
   --out "$ROOT/android/app/src/main/assets/plugins/hello.yadori"
-echo "Built android/app/src/main/assets/plugins/hello.yadori"
+cp "$ROOT/android/app/src/main/assets/plugins/hello.yadori" "$ROOT/ios/YadoriApp/Resources/hello.yadori"
+echo "Built android/app/src/main/assets/plugins/hello.yadori and ios/YadoriApp/Resources/hello.yadori"
