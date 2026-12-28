@@ -43,6 +43,7 @@ import io.github.kurosiko.yadori.R
 import io.github.kurosiko.yadori.ui.config.ConfigFieldKind
 import io.github.kurosiko.yadori.ui.config.ConfigFieldSpec
 import io.github.kurosiko.yadori.ui.config.ConfigSchemaParser
+import io.github.kurosiko.yadori.ui.config.MoodleSites
 import io.github.kurosiko.yadori.ui.config.enumOptionKey
 import uniffi.yadori_ffi.FfiPluginDetail
 import uniffi.yadori_ffi.FfiPluginInfo
@@ -220,6 +221,9 @@ fun PluginDetailScreen(
     var showBulkAllowConfirm by remember { mutableStateOf(false) }
     var showWriteOnly by remember(detail.id) { mutableStateOf(false) }
     val writeTools = remember(detail.tools) { detail.tools.filter { !it.readOnlyHint } }
+    val sites = remember(detail.id, detail.configSchemaJson, detail.configJson, detail.secrets) {
+        MoodleSites.from(detail.id, detail.configSchemaJson, detail.configJson, detail.secrets.map { it.key }.toSet())
+    }
     val displayedTools = if (showWriteOnly) writeTools else detail.tools
     val allowedWriteCount = writeTools.count { it.globalPolicy == "allow" }
     val hasAnyWriteOverride = writeTools.any { tool ->
@@ -300,6 +304,12 @@ fun PluginDetailScreen(
                         }
                     }
                 }
+            }
+        }
+
+        if (sites != null) {
+            item {
+                MoodleSitesCard(sites, detail.secrets.filter { it.configured }.map { it.key }.toSet(), onSaveConfig, onSaveSecret)
             }
         }
 
@@ -499,21 +509,23 @@ fun PluginDetailScreen(
             }
         }
 
-        // Dynamic config_schema form
-        item {
-            ConfigSchemaCard(
-                schemaJson = detail.configSchemaJson,
-                currentConfigJson = detail.configJson,
-                onSaveConfig = onSaveConfig,
-            )
-        }
+        if (sites == null) {
+            // Dynamic config_schema form
+            item {
+                ConfigSchemaCard(
+                    schemaJson = detail.configSchemaJson,
+                    currentConfigJson = detail.configJson,
+                    onSaveConfig = onSaveConfig,
+                )
+            }
 
-        // Write-only masked secrets
-        item {
-            SecretsCard(
-                detail = detail,
-                onSaveSecret = onSaveSecret,
-            )
+            // Write-only masked secrets
+            item {
+                SecretsCard(
+                    detail = detail,
+                    onSaveSecret = onSaveSecret,
+                )
+            }
         }
     }
 

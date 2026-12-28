@@ -10,8 +10,10 @@
 | AI クライアント ↔ リレー (HTTPS / OAuth / MCP) | アクセストークン、ツール呼び出し本文、承認権限 | 非信頼（プロンプトインジェクション・侵害の可能性あり） |
 | リレー Worker / DO ↔ 端末トンネル (WSS) | 端末 JWT、グラント JWS、カタログ、保留中要求 | 半信頼（インフラ侵害時でも本文非保存・グラント偽造不可を要求） |
 | FCM → Android アプリ | Wake トリガー (`{t: "wake", rid}`) | 低信頼（本文を含めず、起動トリガーのみ） |
+| APNs → iOS アプリ | Wake トリガー (`{t: "wake", rid}`、同意通知は `title-loc-key` / `loc-key` のみ) | 低信頼（クライアント名・照合コード・プロファイル・本文を一切含めない） |
 | Android ホスト ↔ Keystore / SQLite | 端末 P-256 鍵、AES-256-GCM 封印鍵、プラグイン秘密情報、監査ログ | 信頼基点（StrongBox/TEE 優先、`allowBackup="false"`） |
-| Android / hostd ホスト ↔ WASM プラグイン | ホスト環境変数・FS・ソケット、他プラグインの KV/秘密情報、実行時間・メモリ | 非信頼（二重の能力検査＋サンドボックス隔離） |
+| iOS ホスト ↔ Secure Enclave / Keychain / SQLite | 端末 P-256 鍵、AES-256-GCM 封印鍵、プラグイン秘密情報、監査ログ | 信頼基点（Secure Enclave 優先、`ThisDeviceOnly` 非同期、`isExcludedFromBackup = true`） |
+| Android / iOS / hostd ホスト ↔ WASM プラグイン | ホスト環境変数・FS・ソケット、他プラグインの KV/秘密情報、実行時間・メモリ | 非信頼（二重の能力検査＋サンドボックス隔離。iOS は Pulley 強制で `PROT_EXEC` 不使用） |
 | WASM プラグイン → 外部 HTTPS (Egress Guard) | 内部ネットワーク（LAN/loopback/CGNAT/link-local）、許可外ドメイン | 非信頼（厳格な許可リスト＋解決済み IP 検査＋リダイレクト非追跡） |
 
 ## 2. STRIDE 脅威マトリクス
@@ -44,3 +46,4 @@
 - **Rust (`cargo deny check`)**: `advisories ok, bans ok, licenses ok, sources ok`（`cargo-audit` バイナリは本環境に未導入のため、`cargo deny check advisories` の RustSec アドバイザリ検査で代替）。
 - **Relay (`cd relay && npm audit --audit-level=high`)**: `found 0 vulnerabilities`。
 - **Android Lint**: `githubDebug` / `core-bridge` ともエラー 0。`android:allowBackup="false"`、`ConsentActivity` の `showWhenLocked="false"`、`BootReceiver` の action 検証、`specialUse` の `PROPERTY_SPECIAL_USE_FGS_SUBTYPE` 宣言を確認済み。
+- **iOS（ADR-0012）**: `ios/` の SwiftUI 実装はサードパーティ依存ゼロ、Wasmtime Pulley（`pulley64`、`signals_based_traps(false)`）強制、Secure Enclave / Keychain（`ThisDeviceOnly`・iCloud 非同期）、`yadori-core/` の `isExcludedFromBackup = true`、APNs ペイロード非機微化（ローカライズキーのみ）を実装。Linux 上で `ios_sandbox_pulley_mode_runs_plugins_and_enforces_limits` および Relay `apns.test.ts` を検証し、macOS / Xcode / 実機確認は [deferred.md](../verification/deferred.md) で管理する。

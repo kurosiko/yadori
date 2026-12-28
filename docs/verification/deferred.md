@@ -29,6 +29,9 @@ ADB 実機・手動操作・外部クライアントなど、現時点で未実�
 | `D-M6-BATTERY-1` | M6 計測 | Battery Historian による 24 時間バッテリー消費計測（オンデマンド待機中の消費 +1% 以内、Pixel＋省電力強化端末） | スキップ（自動計測スクリプト整備済み） | `scripts/battery-collect.sh` を作成・構文確認済み（[m6.md](m6.md)）。実機 2 台以上・24 時間計測環境が整い次第実行 |
 | `D-M6-APK-SIZE-1` | M6 最適化 | リリース APK の `arm64-v8a` ABI split および R8（`isMinifyEnabled` / `isShrinkResources` + JNA/UniFFI keep ルール）有効化で §1.3 の 40 MB 以下を達成・実機起動確認 | 完了（Pixel 6 Pro） | 2026-12-23、R8 + `arm64-v8a` 限定で `github` `25,824,444` バイト（24.6 MiB）・`play` `25,824,252` バイト（24.6 MiB）を達成し、Pixel 6 Pro 実機コールド起動（620 ms・JNA/R8 エラー 0・`hello` 自動インストール）を確認（[m6.md](m6.md)） |
 | `D-M6-RELEASE-1` | M6 リリース | `v0.1.0-beta.1` タグ打刻、署名済み APK の GitHub Releases 公開、production リレーのデプロイ | 実施中（`v0.1.0-beta.1` 準備完了・タグ公開手順中） | 2026-12-24、Apache-2.0 公開・`https://yadori.kurosiko.com` 本番リレー稼働・Spark Firebase (`yadori-prod-98b189`, `billingEnabled=False`)・恒久リリース署名鍵 / `GOOGLE_SERVICES_JSON_BASE64` Secrets 登録完了（長期計測 `D-M6-SOAK-1` / `D-M6-BATTERY-1` は v1.0 向けに継続保留、[m6.md](m6.md)） |
+| `D-P5-IOS-1` | P5 iOS CI / Simulator | macOS / Xcode 16+ 上で `./scripts/build-ios-libs.sh --debug --sim-only`、`xcodegen generate`、`xcodebuild test`（Simulator）を通す確認 | 完了（MacBook Air・Xcode 27.0 / iOS 27.0 Simulator） | 2026-12-27、Apple Silicon MacBook Air（macOS 27.2.1 / Xcode 27.0 / Rust 1.100.1 / XcodeGen 2.49.1）で `./scripts/build-ios-libs.sh --debug`（`ios-arm64` + `ios-arm64-simulator` XCFramework）、`xcodegen generate`、`xcodebuild build-for-testing`（Simulator）、`xcodebuild build`（`iphoneos` 実機 arm64）、および `iPhone 17`（iOS 27.0 Simulator）上の `xcodebuild test`（17 件実行・16 件合格・1 件想定スキップ [無署名テストホストでの Keychain entitlement]・失敗 0、実 Rust コア + Pulley + 同梱 `hello.yadori` を含む）の通過を確認。過程で判明した macOS Bash 3.2 空配列展開・UniFFI 0.33 C ヘッダバッククォート・`SecureEnclave.isAvailable`・XcodeGen `INFOPLIST_FILE` / `EXCLUDED_ARCHS` を修正済み |
+| `D-P5-IOS-2` | P5 iOS 実機 | iPhone 実機で Secure Enclave 鍵生成・署名、Pulley WASM 実行（`hello.yadori` / `echo-http`）、Files/AirDrop からの `.yadori` 取り込み、Face ID / Touch ID 同意、VoiceOver / Dynamic Type 表示を確認 | 未実施（実機・macOS 環境待ち） | [ADR-0012](../adr/0012-ios-port.md) の実機受け入れ確認 |
+| `D-P5-IOS-3` | P5 iOS APNs | 有料 Apple Developer Team の `aps-environment` entitlement と Cloudflare Workers リレーの `APNS_*` シークレットを設定し、APNs `wake` / `consent` 実配信・バックグラウンド復帰を確認 | 未実施（Apple Developer 契約・実機待ち） | リレー単体・結合テスト（`relay/test/apns.test.ts`）はローカル検証済み |
 
 ## 各項目の詳細
 
@@ -76,3 +79,9 @@ ADB 実機・手動操作・外部クライアントなど、現時点で未実�
 - `scripts/soak-test.mjs` および `scripts/battery-collect.sh` を整備・スモークテスト済み（[m6.md](m6.md)）。
 - `D-M6-SOAK-1`・`D-M6-BATTERY-1` は 24 時間計測環境が整い次第 v1.0 正式版前に実施する。
 - `D-M6-RELEASE-1`: 2026-12-24、所有者承認により両リポジトリ（`kurosiko/yadori`・`kurosiko/yadori-plugin-modile`）を Apache-2.0 で `public` 化し、本番リレー（`https://yadori.kurosiko.com`、Cloudflare Workers Git Integration 運用）・Spark 無料プラン Firebase（`yadori-prod-98b189`、`billingEnabled=False`、最小権限カスタムロール `yadoriProdFcmSender`）・恒久リリース署名鍵および GitHub Secrets 5 件を整備して `v0.1.0-beta.1` 公開へ進める（詳細は [m6.md](m6.md)）。
+
+### `D-P5-IOS-*`: iOS（iPhone）移植版の macOS / 実機 / APNs 検証
+
+- 2026-12-25、[ADR-0012](../adr/0012-ios-port.md) に基づき `ios/`（SwiftUI 5 タブアプリ + XCTest 8 ファイル + XcodeGen）、`scripts/build-ios-libs.sh`、`.github/workflows/ios.yml`、`yadori-runtime` の Pulley + `ios_sandbox_mode`、リレーの直接 APNs HTTP/2 Wake 送信（`relay/src/apns/index.ts`）を実装した。
+- 2026-12-27、Apple Silicon MacBook Air（macOS 27.2.1 / Xcode 27.0 / Rust 1.100.1 / XcodeGen 2.49.1 / `iPhone 17` iOS 27.0 Simulator `24A434`）で `D-P5-IOS-1` を完了した（`./scripts/build-ios-libs.sh --debug`、`xcodegen generate`、Simulator `build-for-testing`、`iphoneos` 実機 arm64 `build`、`xcodebuild test` 17 件実行・16 件合格・1 件想定スキップ・失敗 0）。
+- `D-P5-IOS-2`（iPhone 実機での Secure Enclave / Pulley / `.yadori` 取り込み / Face ID / VoiceOver）および `D-P5-IOS-3`（有料 Apple Developer Team の APNs 実配信）は引き続き未実施とし、完了扱いにしない。

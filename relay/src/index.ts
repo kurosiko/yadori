@@ -1,5 +1,6 @@
 import { Hono } from "hono";
 
+import { isValidApnsEnvironment, isValidApnsToken, type ApnsEnvironment } from "./apns";
 import {
   DEFAULT_REGISTER_RATE_LIMIT_MAX,
   DEFAULT_REGISTER_RATE_LIMIT_WINDOW_SECS,
@@ -80,12 +81,34 @@ app.post("/v1/devices", async (c) => {
     return c.json({ error: "invalid_public_key" }, 400);
   }
   const fcmToken = typeof body.fcm_token === "string" && body.fcm_token.length > 0 ? body.fcm_token : null;
+  let apnsToken: string | null = null;
+  let apnsEnvironment: ApnsEnvironment | null = null;
+  if (body.apns_token !== undefined && body.apns_token !== null) {
+    if (!isValidApnsToken(body.apns_token)) {
+      return c.json({ error: "invalid_apns_token" }, 400);
+    }
+    apnsToken = body.apns_token;
+    if (body.apns_environment !== undefined && body.apns_environment !== null) {
+      if (!isValidApnsEnvironment(body.apns_environment)) {
+        return c.json({ error: "invalid_apns_environment" }, 400);
+      }
+      apnsEnvironment = body.apns_environment;
+    } else {
+      apnsEnvironment = "production";
+    }
+  } else if (body.apns_environment !== undefined && body.apns_environment !== null) {
+    if (!isValidApnsEnvironment(body.apns_environment)) {
+      return c.json({ error: "invalid_apns_environment" }, 400);
+    }
+  }
   const appVersion = typeof body.app_version === "string" && body.app_version.length > 0 ? body.app_version : "0.0.0";
   const deviceId = `dev_${newUlid()}`;
   await deviceStub(c.env, deviceId).registerDevice({
     deviceId,
     publicKey: body.public_key,
     fcmToken,
+    apnsToken,
+    apnsEnvironment,
     appVersion,
   });
   return c.json({ device_id: deviceId }, 201);
@@ -99,14 +122,41 @@ app.put("/v1/devices/:id/push", async (c) => {
   } catch {
     return c.json({ error: "invalid_json" }, 400);
   }
-  if (typeof body.fcm_token !== "string" || body.fcm_token.length === 0) {
+  const hasFcm = body.fcm_token !== undefined;
+  const hasApns = body.apns_token !== undefined;
+  if (!hasFcm && !hasApns) {
     return c.json({ error: "invalid_fcm_token" }, 400);
+  }
+  let fcmToken: string | undefined;
+  if (hasFcm) {
+    if (typeof body.fcm_token !== "string" || body.fcm_token.length === 0) {
+      return c.json({ error: "invalid_fcm_token" }, 400);
+    }
+    fcmToken = body.fcm_token;
+  }
+  let apnsToken: string | undefined;
+  let apnsEnvironment: ApnsEnvironment | undefined;
+  if (hasApns) {
+    if (!isValidApnsToken(body.apns_token)) {
+      return c.json({ error: "invalid_apns_token" }, 400);
+    }
+    apnsToken = body.apns_token;
+    if (body.apns_environment !== undefined && body.apns_environment !== null) {
+      if (!isValidApnsEnvironment(body.apns_environment)) {
+        return c.json({ error: "invalid_apns_environment" }, 400);
+      }
+      apnsEnvironment = body.apns_environment;
+    } else {
+      apnsEnvironment = "production";
+    }
   }
   const res = await deviceStub(c.env, deviceId).updatePushToken({
     deviceId,
     authHeader: c.req.header("Authorization") ?? null,
     expectedAud: getOrigin(c),
-    fcmToken: body.fcm_token,
+    fcmToken,
+    apnsToken,
+    apnsEnvironment,
   });
   if (!res.ok) {
     return c.json({ error: res.status === 404 ? "not_found" : "unauthorized" }, res.status as 401 | 404);

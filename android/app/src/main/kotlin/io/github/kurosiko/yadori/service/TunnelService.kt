@@ -63,15 +63,6 @@ class TunnelService : Service() {
         )
         val isPermanent = effectiveMode != EffectiveFgsMode.ON_DEMAND_DATA_SYNC
         lastIsPermanent = isPermanent
-        val fgsType = if (
-            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
-            effectiveMode == EffectiveFgsMode.PERMANENT_SPECIAL_USE
-        ) {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
-        } else {
-            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
-        }
-
         val action = intent?.action ?: ACTION_CONNECT
         if (action == ACTION_DISCONNECT) {
             stopSelf(startId)
@@ -80,6 +71,16 @@ class TunnelService : Service() {
         if (action == ACTION_REFRESH_MODE && startedElapsedMs == 0L && !isPermanent) {
             stopSelf(startId)
             return START_NOT_STICKY
+        }
+
+        val fgsType = if (
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE &&
+            (effectiveMode == EffectiveFgsMode.PERMANENT_SPECIAL_USE ||
+                (action == ACTION_BOOT_CONNECT && BuildConfig.IS_GITHUB_FLAVOR))
+        ) {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE
+        } else {
+            ServiceInfo.FOREGROUND_SERVICE_TYPE_DATA_SYNC
         }
 
         if (startedElapsedMs == 0L || activeFgsType != fgsType) {
@@ -101,6 +102,9 @@ class TunnelService : Service() {
                     e is ForegroundServiceStartNotAllowedException
                 ) {
                     Log.w(TAG, "foreground promotion denied; stopping cleanly")
+                    if (action == ACTION_BOOT_CONNECT) {
+                        BootConnectJobService.schedule(this)
+                    }
                     stopSelf(startId)
                     return START_NOT_STICKY
                 }
@@ -150,6 +154,22 @@ class TunnelService : Service() {
                         }
                     }.onFailure { err ->
                         Log.w(TAG, "wake tunnel handling failed: ${err.javaClass.simpleName}")
+                    }
+                }
+            }
+            ACTION_BOOT_CONNECT -> {
+                if (relayUrl.isNotBlank()) {
+                    serviceScope.launch {
+                        runCatching {
+                            container.awaitInitialized()
+                            container.tunnelCoordinator.connectWithRetry(
+                                relayUrl = relayUrl,
+                                reason = FfiConnectReason.STARTUP,
+                                fcmToken = fcmToken,
+                            )
+                        }.onFailure { err ->
+                            Log.w(TAG, "boot tunnel connect failed: ${err.javaClass.simpleName}")
+                        }
                     }
                 }
             }
@@ -216,6 +236,7 @@ class TunnelService : Service() {
         private const val TAG = "YadoriApp"
         const val IDLE_TIMEOUT_MS = 120_000L
         const val ACTION_CONNECT = "io.github.kurosiko.yadori.action.CONNECT"
+        const val ACTION_BOOT_CONNECT = "io.github.kurosiko.yadori.action.BOOT_CONNECT"
         const val ACTION_DISCONNECT = "io.github.kurosiko.yadori.action.DISCONNECT"
         const val ACTION_WAKE = "io.github.kurosiko.yadori.action.WAKE"
         const val ACTION_REFRESH_MODE = "io.github.kurosiko.yadori.action.REFRESH_MODE"

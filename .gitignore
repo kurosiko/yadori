@@ -7,6 +7,7 @@
 *.yadori
 !plugins/testing/fixtures/**/*.yadori
 !android/app/src/main/assets/plugins/hello.yadori
+!ios/YadoriApp/Resources/hello.yadori
 
 # Node / Cloudflare
 node_modules/
@@ -28,6 +29,14 @@ android/app/google-services.json
 *.keystore
 captures/
 .cxx/
+
+# iOS
+ios/build/
+ios/DerivedData/
+ios/*.xcodeproj/
+ios/*.xcworkspace/
+ios/Generated/
+ios/YadoriCoreFFI.xcframework/
 
 # Local dev data
 .dev/

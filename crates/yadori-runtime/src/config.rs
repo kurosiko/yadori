@@ -21,6 +21,8 @@ impl ExecutionMode {
 pub struct RuntimeConfig {
     pub cache_dir: Option<PathBuf>,
     pub execution_mode: ExecutionMode,
+    /// Disables signals-based traps and large virtual memory reservations for iOS W^X/Jetsam limits.
+    pub ios_sandbox_mode: bool,
     pub global_concurrency: usize,
     pub per_plugin_concurrency: usize,
     pub busy_wait: Duration,
@@ -34,7 +36,12 @@ impl Default for RuntimeConfig {
     fn default() -> Self {
         Self {
             cache_dir: None,
-            execution_mode: ExecutionMode::Cranelift,
+            execution_mode: if cfg!(target_os = "ios") {
+                ExecutionMode::Pulley
+            } else {
+                ExecutionMode::Cranelift
+            },
+            ios_sandbox_mode: cfg!(target_os = "ios"),
             global_concurrency: 4,
             per_plugin_concurrency: 2,
             busy_wait: Duration::from_secs(5),

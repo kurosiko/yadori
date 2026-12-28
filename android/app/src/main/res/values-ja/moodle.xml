@@ -1,0 +1,32 @@
+<resources>
+    <string name="moodle_sites">Moodle サイト</string>
+    <string name="moodle_site">サイト %1$d</string>
+    <string name="moodle_add">サイトを追加</string>
+    <string name="moodle_empty">Moodle の URL と、トークンまたはユーザー名・パスワードを登録します。</string>
+    <string name="moodle_default">既定</string>
+    <string name="moodle_make_default">既定のサイトにする</string>
+    <string name="moodle_missing">編集画面で既定のサイトを選んでください。</string>
+    <string name="moodle_ready">認証情報あり</string>
+    <string name="moodle_pending">認証未設定</string>
+    <string name="moodle_url">Moodle URL</string>
+    <string name="moodle_alias">呼び名（任意）</string>
+    <string name="moodle_advanced">詳細設定</string>
+    <string name="moodle_service">サービス短縮名</string>
+    <string name="moodle_auth">認証情報</string>
+    <string name="moodle_token">トークン</string>
+    <string name="moodle_login">パスワード</string>
+    <string name="moodle_username">ユーザー名</string>
+    <string name="moodle_password">パスワード</string>
+    <string name="moodle_keep">空欄の項目は保存済みの値を維持します。トークンがあれば優先して使います。</string>
+    <string name="moodle_invalid_url">https:// で始まる URL を入力し、認証情報や ?、# 以降は除いてください。</string>
+    <string name="moodle_duplicate">この呼び名は別のサイトで使用中です。</string>
+    <string name="moodle_failed">一部の設定を保存できませんでした。入力を確認して再試行してください。</string>
+    <string name="moodle_reuse">保存済みの認証情報が新しい URL に送信されます。保存前に接続先を確認してください。</string>
+    <string name="moodle_remove">サイトを外す</string>
+    <string name="moodle_remove_confirm">URL とサイト設定を外しますか？ この枠の認証情報は端末に残ります。</string>
+    <string name="moodle_both">両方</string>
+    <string name="moodle_recovery">トークンの再取得用にユーザー名とパスワードも登録します。</string>
+    <string name="moodle_continue">続ける</string>
+    <string name="moodle_pair">ユーザー名とパスワードを両方入力してください。</string>
+    <string name="moodle_blank">トークンやユーザー名に空白だけを指定することはできません。</string>
+</resources>

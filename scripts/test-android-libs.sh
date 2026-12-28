@@ -10,7 +10,7 @@ for profile in debug release debug; do
       arm64-v8a) target=aarch64-linux-android ;;
       x86_64) target=x86_64-linux-android ;;
     esac
-    cmp "$artifacts/$target/$profile/libyadori_ffi.so" \
+    cmp "$artifacts/abi-$abi/$target/$profile/libyadori_ffi.so" \
       "android/core-bridge/src/main/jniLibs/$abi/libyadori_ffi.so"
   done
 done

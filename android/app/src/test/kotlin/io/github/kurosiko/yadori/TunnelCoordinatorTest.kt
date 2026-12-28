@@ -3,8 +3,10 @@ package io.github.kurosiko.yadori
 import io.github.kurosiko.yadori.core.DebugLogBuffer
 import io.github.kurosiko.yadori.core.TunnelCoordinator
 import io.github.kurosiko.yadori.data.YadoriCoreClient
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.runTest
@@ -35,6 +37,8 @@ private class RecordingTunnelCoreClient : YadoriCoreClient {
     var disconnectDelayMs = 0L
     var onPushCalls = mutableListOf<Map<String, String>>()
     var failOnPush = false
+    var failConnectTimes = 0
+    var connectError: Throwable? = null
     var syncedTokens = mutableListOf<String>()
 
     override suspend fun start() {}
@@ -47,6 +51,11 @@ private class RecordingTunnelCoreClient : YadoriCoreClient {
     }
     override suspend fun connectTunnel(relayUrl: String, reason: FfiConnectReason): String {
         connectCalls.add(relayUrl to reason)
+        connectError?.let { throw it }
+        if (failConnectTimes > 0) {
+            failConnectTimes -= 1
+            throw IllegalStateException("network unavailable")
+        }
         this.relayUrl = relayUrl
         this.tunnelState = "connected"
         return "dev_1"
@@ -165,5 +174,124 @@ class TunnelCoordinatorTest {
         assertEquals(1, fake.disconnectCalls)
         assertEquals("disconnected", fake.tunnelState)
         appScope.cancel()
+    }
+
+    @Test
+    fun connectWithRetrySucceedsOnFirstAttempt() = runTest {
+        val fake = RecordingTunnelCoreClient()
+        val coordinator = TunnelCoordinator(clientProvider = { fake })
+        val delays = mutableListOf<Long>()
+
+        val ok = coordinator.connectWithRetry(
+            relayUrl = "https://relay.a.example",
+            reason = FfiConnectReason.STARTUP,
+            fcmToken = "tok-boot-1",
+            retryDelaysMs = listOf(100L, 200L),
+            waitBeforeRetry = { delays.add(it) },
+        )
+
+        assertTrue(ok)
+        assertEquals(listOf("https://relay.a.example" to FfiConnectReason.STARTUP), fake.connectCalls)
+        assertEquals(listOf("tok-boot-1"), fake.syncedTokens)
+        assertTrue(delays.isEmpty())
+    }
+
+    @Test
+    fun connectWithRetryRetriesTransientFailures() = runTest {
+        val fake = RecordingTunnelCoreClient().apply { failConnectTimes = 2 }
+        val log = DebugLogBuffer()
+        val coordinator = TunnelCoordinator(clientProvider = { fake }, debugLog = log)
+        val delays = mutableListOf<Long>()
+
+        val ok = coordinator.connectWithRetry(
+            relayUrl = "https://relay.a.example",
+            reason = FfiConnectReason.STARTUP,
+            fcmToken = "secret-boot-token",
+            retryDelaysMs = listOf(10L, 20L, 30L),
+            waitBeforeRetry = { delays.add(it) },
+        )
+
+        assertTrue(ok)
+        assertEquals(3, fake.connectCalls.size)
+        assertTrue(fake.connectCalls.all { it == ("https://relay.a.example" to FfiConnectReason.STARTUP) })
+        assertEquals(listOf(10L, 20L), delays)
+        assertEquals(listOf("secret-boot-token"), fake.syncedTokens)
+        assertTrue(log.entries.value.none { it.message.contains("secret-boot-token") })
+    }
+
+    @Test
+    fun connectWithRetryWakesEarlyOnNetworkAvailable() = runTest {
+        val fake = RecordingTunnelCoreClient().apply { failConnectTimes = 1 }
+        val coordinator = TunnelCoordinator(clientProvider = { fake })
+
+        val deferred = async {
+            coordinator.connectWithRetry(
+                relayUrl = "https://relay.a.example",
+                reason = FfiConnectReason.STARTUP,
+                fcmToken = null,
+                retryDelaysMs = listOf(30_000L),
+            )
+        }
+        delay(50L)
+        assertEquals(1, fake.connectCalls.size)
+        coordinator.onNetworkAvailable()
+        assertTrue(deferred.await())
+        assertEquals(2, fake.connectCalls.size)
+    }
+
+    @Test
+    fun connectWithRetryReturnsFalseForBlankUrlWithoutRetrying() = runTest {
+        val fake = RecordingTunnelCoreClient()
+        val coordinator = TunnelCoordinator(clientProvider = { fake })
+        val delays = mutableListOf<Long>()
+
+        val ok = coordinator.connectWithRetry(
+            relayUrl = "   ",
+            reason = FfiConnectReason.STARTUP,
+            fcmToken = "tok",
+            retryDelaysMs = listOf(10L, 20L),
+            waitBeforeRetry = { delays.add(it) },
+        )
+
+        assertFalse(ok)
+        assertTrue(fake.connectCalls.isEmpty())
+        assertTrue(delays.isEmpty())
+    }
+
+    @Test
+    fun connectWithRetryReturnsFalseWhenExhaustedWithoutLoggingToken() = runTest {
+        val fake = RecordingTunnelCoreClient().apply { failConnectTimes = 10 }
+        val log = DebugLogBuffer()
+        val coordinator = TunnelCoordinator(clientProvider = { fake }, debugLog = log)
+        val delays = mutableListOf<Long>()
+
+        val ok = coordinator.connectWithRetry(
+            relayUrl = "https://relay.a.example",
+            reason = FfiConnectReason.STARTUP,
+            fcmToken = "super-secret-fcm",
+            retryDelaysMs = listOf(5L, 10L),
+            waitBeforeRetry = { delays.add(it) },
+        )
+
+        assertFalse(ok)
+        assertEquals(3, fake.connectCalls.size)
+        assertEquals(listOf(5L, 10L), delays)
+        assertTrue(fake.syncedTokens.isEmpty())
+        assertTrue(log.entries.value.none { it.message.contains("super-secret-fcm") })
+    }
+
+    @Test(expected = CancellationException::class)
+    fun connectWithRetryPropagatesCancellationException() = runTest {
+        val fake = RecordingTunnelCoreClient().apply {
+            connectError = CancellationException("cancelled")
+        }
+        val coordinator = TunnelCoordinator(clientProvider = { fake })
+
+        coordinator.connectWithRetry(
+            relayUrl = "https://relay.a.example",
+            reason = FfiConnectReason.STARTUP,
+            fcmToken = null,
+            retryDelaysMs = listOf(10L),
+        )
     }
 }

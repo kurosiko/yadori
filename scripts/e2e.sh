@@ -57,25 +57,27 @@ free_port() {
   '
 }
 
+TARGET_DIR="${CARGO_TARGET_DIR:-$ROOT/target}"
+
 echo "[e2e] Building hello, echo-http, evil-loop wasm components..."
 cargo build --locked --release --target wasm32-wasip2 \
   -p hello -p echo-http -p evil-loop \
-  --target-dir "$ROOT/target/wasm-plugins"
+  --target-dir "$TARGET_DIR/wasm-plugins"
 
 echo "[e2e] Building yadori CLI and yadori-hostd..."
 cargo build --locked -p yadori-cli -p yadori-hostd
 
-CLI="$ROOT/target/debug/yadori"
-HOSTD="$ROOT/target/debug/yadori-hostd"
+CLI="$TARGET_DIR/debug/yadori"
+HOSTD="$TARGET_DIR/debug/yadori-hostd"
 
 echo "[e2e] Packing dev-signed .yadori fixtures..."
 "$CLI" keygen "$TMP/dev.key"
 "$CLI" plugin pack "$ROOT/plugins/hello" \
-  --wasm "$ROOT/target/wasm-plugins/wasm32-wasip2/release/hello.wasm" \
+  --wasm "$TARGET_DIR/wasm-plugins/wasm32-wasip2/release/hello.wasm" \
   --key "$TMP/dev.key" \
   --out "$TMP/hello.yadori"
 "$CLI" plugin pack "$ROOT/plugins/echo-http" \
-  --wasm "$ROOT/target/wasm-plugins/wasm32-wasip2/release/echo_http.wasm" \
+  --wasm "$TARGET_DIR/wasm-plugins/wasm32-wasip2/release/echo_http.wasm" \
   --key "$TMP/dev.key" \
   --out "$TMP/echo-http.yadori"
 mkdir -p "$TMP/evil-loop-pkg"
@@ -111,7 +113,7 @@ cat >"$TMP/evil-loop-pkg/manifest.json" <<'EOF'
 }
 EOF
 "$CLI" plugin pack "$TMP/evil-loop-pkg" \
-  --wasm "$ROOT/target/wasm-plugins/wasm32-wasip2/release/evil_loop.wasm" \
+  --wasm "$TARGET_DIR/wasm-plugins/wasm32-wasip2/release/evil_loop.wasm" \
   --key "$TMP/dev.key" \
   --out "$TMP/evil-loop.yadori"
 

@@ -5,7 +5,7 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 
 use bytes::Bytes;
-#[cfg(not(target_os = "android"))]
+#[cfg(not(any(target_os = "android", target_os = "ios")))]
 use hickory_resolver::TokioResolver;
 use http::{HeaderMap, Method, Response, StatusCode, Uri};
 use reqwest::redirect::Policy;
@@ -53,13 +53,13 @@ pub trait DnsResolver: Send + Sync {
 }
 
 pub struct HickoryDnsResolver {
-    #[cfg(not(target_os = "android"))]
+    #[cfg(not(any(target_os = "android", target_os = "ios")))]
     resolver: TokioResolver,
 }
 
 impl HickoryDnsResolver {
     pub fn new() -> Result<Self, String> {
-        #[cfg(not(target_os = "android"))]
+        #[cfg(not(any(target_os = "android", target_os = "ios")))]
         {
             let resolver = TokioResolver::builder_tokio()
                 .map_err(|e| format!("failed to initialize DNS resolver: {e}"))?
@@ -67,7 +67,7 @@ impl HickoryDnsResolver {
                 .map_err(|e| format!("failed to build DNS resolver: {e}"))?;
             Ok(Self { resolver })
         }
-        #[cfg(target_os = "android")]
+        #[cfg(any(target_os = "android", target_os = "ios"))]
         {
             Ok(Self {})
         }
@@ -77,7 +77,7 @@ impl HickoryDnsResolver {
 impl DnsResolver for HickoryDnsResolver {
     fn resolve<'a>(&'a self, host: &'a str) -> BoxFuture<'a, Result<Vec<IpAddr>, String>> {
         Box::pin(async move {
-            #[cfg(not(target_os = "android"))]
+            #[cfg(not(any(target_os = "android", target_os = "ios")))]
             {
                 let lookup = self
                     .resolver
@@ -86,11 +86,12 @@ impl DnsResolver for HickoryDnsResolver {
                     .map_err(|e| e.to_string())?;
                 Ok(lookup.iter().collect())
             }
-            #[cfg(target_os = "android")]
+            #[cfg(any(target_os = "android", target_os = "ios"))]
             {
-                // Avoid `hickory-resolver`'s `ndk_context` requirement on Android while still
-                // routing through bionic/netd so campus/VPN DNS works and EgressGuard checks
-                // and pins every returned IP.
+                // Avoid `hickory-resolver`'s `ndk_context` requirement on Android and missing
+                // `/etc/resolv.conf` inside the iOS app sandbox while still routing through
+                // system DNS (bionic/netd on Android, mDNSResponder/getaddrinfo on iOS) so
+                // cellular/VPN/Private Relay DNS works and EgressGuard checks and pins every IP.
                 let lookup = tokio::net::lookup_host((host, 443))
                     .await
                     .map_err(|e| e.to_string())?;
